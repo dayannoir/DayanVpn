@@ -1,0 +1,45 @@
+
+name: DayanVPN Windows Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: core/go.sum
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+        shell: pwsh
+
+      - name: Build DayanVPN
+        run: ./scripts/build-windows.ps1
+        shell: pwsh
+
+      - name: Upload Windows Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: DayanVPN-Windows
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
