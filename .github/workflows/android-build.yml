@@ -49,8 +49,7 @@ jobs:
         shell: bash
         run: |
           set +o pipefail
-          yes | sdkmanager --licenses || true
-          sdkmanager --licenses < /dev/null || true
+          yes | sdkmanager --licenses 2>/dev/null
 
       - name: Install Go Mobile tools
         shell: bash
@@ -77,6 +76,11 @@ jobs:
       - name: Get Flutter dependencies
         working-directory: app
         run: flutter pub get
+
+      - name: Remove conflicting launcher resource
+        shell: bash
+        run: |
+          rm -f app/android/app/src/main/res/drawable/ic_launcher_monochrome.png
 
       - name: Build APKs
         working-directory: app
