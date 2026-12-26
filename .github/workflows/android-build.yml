@@ -1,5 +1,5 @@
 
-name: DayanVPN Android Build
+name: DayanVPN Universal Android Build
 
 on:
   workflow_dispatch:
@@ -54,17 +54,19 @@ jobs:
       - name: Install Go Mobile tools
         shell: bash
         run: |
+          set -e
           go install golang.org/x/mobile/cmd/gomobile@8b95e45f8d3e
           go install golang.org/x/mobile/cmd/gobind@8b95e45f8d3e
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
 
-      - name: Build Android Core
+      - name: Build Universal Android Core
         working-directory: core
         shell: bash
         run: |
           set -e
           gomobile init
           mkdir -p ../app/android/app/libs
+
           gomobile bind \
             -target=android \
             -androidapi 24 \
@@ -72,6 +74,14 @@ jobs:
             -ldflags "-s -w" \
             -o ../app/android/app/libs/core.aar \
             ./mobile
+
+      - name: Check Android Core Architectures
+        shell: bash
+        run: |
+          set -e
+          echo "Checking generated AAR..."
+          unzip -l app/android/app/libs/core.aar
+          unzip -l app/android/app/libs/core.aar | grep "arm64-v8a"
 
       - name: Get Flutter dependencies
         working-directory: app
@@ -82,14 +92,22 @@ jobs:
         run: |
           rm -f app/android/app/src/main/res/drawable/ic_launcher_monochrome.png
 
-      - name: Build APKs
+      - name: Build Universal APK
         working-directory: app
-        run: flutter build apk --release --split-per-abi
+        run: |
+          flutter build apk --release
 
-      - name: Upload APK files
+      - name: Rename APK
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp app/build/app/outputs/flutter-apk/app-release.apk \
+             dist/DayanVPN-Universal.apk
+
+      - name: Upload Universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: DayanVPN-Android-APKs
-          path: app/build/app/outputs/flutter-apk/*.apk
+          name: DayanVPN-Universal-Android
+          path: dist/DayanVPN-Universal.apk
           if-no-files-found: error
           retention-days: 14
