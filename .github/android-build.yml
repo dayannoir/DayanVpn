@@ -1,0 +1,80 @@
+name: DayanVPN Android Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout DayanVPN
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.2'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Install Go Mobile tools
+        shell: bash
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@8b95e45f8d3e
+          go install golang.org/x/mobile/cmd/gobind@8b95e45f8d3e
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+
+      - name: Build Android Core
+        working-directory: core
+        shell: bash
+        run: |
+          gomobile init
+          mkdir -p ../app/android/app/libs
+          gomobile bind \
+            -target=android \
+            -androidapi 24 \
+            -trimpath \
+            -ldflags "-s -w" \
+            -o ../app/android/app/libs/core.aar \
+            ./mobile
+
+      - name: Get Flutter dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build APKs
+        working-directory: app
+        run: flutter build apk --release --split-per-abi
+
+      - name: Upload APK files
+        uses: actions/upload-artifact@v4
+        with:
+          name: DayanVPN-Android-APKs
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
