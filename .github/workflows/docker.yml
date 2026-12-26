@@ -1,0 +1,11 @@
+name: DayanVPN Docker (publishing disabled)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  notice:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain container publishing status
+        run: echo "GHCR publishing is disabled until DayanVPN configures its own repository and package namespace."

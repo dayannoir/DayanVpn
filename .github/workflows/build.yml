@@ -1,0 +1,11 @@
+name: DayanVPN CI (release pipeline disabled)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  notice:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain release pipeline status
+        run: echo "Release publishing is disabled until DayanVPN configures its own signing key, update manifest, and release destination."
