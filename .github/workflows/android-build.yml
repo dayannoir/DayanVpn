@@ -1,3 +1,4 @@
+
 name: DayanVPN Android Build
 
 on:
@@ -35,7 +36,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-         packages: 'platform-tools'
+          packages: 'platform-tools'
 
       - name: Install Android NDK
         shell: bash
@@ -77,6 +78,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DayanVPN-Android-APKs
-          path: build/app/outputs/flutter-apk/*.apk
+          path: app/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
