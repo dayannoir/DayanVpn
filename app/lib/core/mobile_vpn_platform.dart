@@ -13,6 +13,7 @@ abstract interface class MobileVpnPlatform {
   Future<String> dataDir();
   Future<CoreApi> connect();
   Future<void> setOn(bool on);
+  Stream<String> get status;
 
   factory MobileVpnPlatform() {
     if (Platform.isAndroid) return AndroidMobileVpnPlatform();
@@ -36,6 +37,9 @@ class AndroidMobileVpnPlatform implements MobileVpnPlatform {
 
   @override
   Future<void> setOn(bool on) => AndroidCore.setOn(on);
+
+  @override
+  Stream<String> get status => const Stream<String>.empty();
 }
 
 class IosMobileVpnPlatform implements MobileVpnPlatform {
@@ -53,4 +57,7 @@ class IosMobileVpnPlatform implements MobileVpnPlatform {
 
   @override
   Future<void> setOn(bool on) => IosCore.setOn(on);
+
+  @override
+  Stream<String> get status => IosCore.status;
 }

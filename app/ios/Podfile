@@ -1,0 +1,17 @@
+platform :ios, '15.0'
+
+flutter_command = ENV['FLUTTER_ROOT'] ? File.join(ENV['FLUTTER_ROOT'], 'bin', 'flutter') : `which flutter`.strip
+raise 'Flutter is required for iOS pod setup' if flutter_command.empty?
+flutter_root = ENV['FLUTTER_ROOT'] || File.realpath(File.join(File.dirname(flutter_command), '..'))
+require File.join(flutter_root, 'packages', 'flutter_tools', 'bin', 'podhelper')
+
+target 'Runner' do
+  use_frameworks!
+  use_modular_headers!
+
+  flutter_ios_podfile_setup
+end
+
+post_install do |installer|
+  flutter_additional_ios_build_settings(installer)
+end

@@ -1,13 +1,13 @@
 # iOS Integration Contract
 
-This document describes the native iOS integration required to complete
-DayanVPN. It describes existing repository APIs and Apple integration points;
-it does not claim that iOS packet tunneling is implemented.
+This document describes the native iOS integration implemented in this
+repository. It describes existing Go APIs and Apple integration points; a
+physical iPhone test is still required before claiming that VPN traffic works.
 
 ## Repository state
 
-The repository has no `app/ios/` directory. Android remains the reference
-mobile implementation:
+The repository includes a native `app/ios/` project in addition to the
+Android implementation:
 
 - Android application ID and namespace: `com.dayanvpn.client`
 - Android core channel: `app/android`
@@ -17,8 +17,8 @@ mobile implementation:
   - `app/android/app/src/main/kotlin/com/dayanvpn/client/Tun2Socks.kt`
   - `app/android/hev-socks5-tunnel`
 
-The native iOS implementation must be supplied later as `app/ios/` and must
-not replace or delete the Android project.
+The native iOS implementation is in `app/ios/` and must not replace or delete
+the Android project.
 
 ## Bundle identifiers
 
@@ -146,19 +146,22 @@ combination if the selected gomobile version supports it.
 ## TUN packet input/output interface
 
 The Android implementation is not reusable because it uses a Java
-`ParcelFileDescriptor` and JNI. iOS must implement:
+`ParcelFileDescriptor` and JNI. iOS implements:
 
 1. Start `NETunnelProviderManager`/`NEPacketTunnelProvider`.
 2. Request IPv4/IPv6 settings and routing rules from the native provider.
 3. Read packets from `NEPacketTunnelFlow.readPackets(completionHandler:)`.
 4. Write outbound packets with `NEPacketTunnelFlow.writePackets(_:…)`.
-5. Exchange those packets with the real Go tunnel or tunnel stack.
+5. Exchange those packets with the Go gVisor userspace stack and existing
+   SOCKS5/TUN proxy API.
 6. Stop and release the flow together with `mobile.Mobile.Stop()`.
 
-The existing Go `TunConfig` opens an internal SOCKS5 TUN listener and writes a
-hev-socks5-tunnel configuration. It does not expose iOS packet bytes to an
-`NEPacketTunnelFlow`. A new native packet bridge is required. Do not call this
-working until an iPhone can exchange real packets and pass traffic end to end.
+The existing Go `TunConfig` remains available for compatibility, but iOS uses
+`core/mobile/packet_ios.go` instead. It opens the existing Go TUN listener,
+uses the existing SOCKS5 TCP and UDP dialers, and injects/extracts IP packets
+through a gVisor userspace stack. The Swift extension hex-encodes packets
+between `NEPacketTunnelFlow` and gomobile, while gomobile exports
+`PacketStart`, `PacketWriteHex`, `PacketReadHex`, `PacketStop`, and status APIs.
 
 ## Required frameworks and dependencies
 

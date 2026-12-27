@@ -1,12 +1,11 @@
 # iOS native implementation
 
-This directory is intentionally a README-only marker. The native iOS
-implementation has not been supplied yet; there is no Runner target, Packet
-Tunnel extension, or working iOS VPN here.
+This directory contains the native iOS Runner and Packet Tunnel project
+implementation. `Runner/AppDelegate.swift` installs the Flutter method and
+status channels; `PacketTunnel/PacketTunnelProvider.swift` owns the
+`NEPacketTunnelProvider` packet flow. The Go userspace packet bridge is in
+`core/mobile/packet_ios.go`.
 
-When the separately supplied iOS ZIP is available, copy its `app/ios/`
-contents into this directory. Keep `app/android/` unchanged. The integration
-requirements and build/signing contract are in [`../IOS_INTEGRATION.md`](../IOS_INTEGRATION.md).
-
-The iOS build workflow is expected to fail until the real iOS project,
-Network Extension source, entitlements, and Go/TUN packet bridge are present.
+This is a real native packet-adapter implementation based on the existing Go
+core, but it is not claimed complete until it has been compiled with Apple
+toolchains and tested with real traffic on a physical iPhone.

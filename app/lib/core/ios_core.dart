@@ -11,8 +11,12 @@ class IosCore {
   IosCore(this.dataDirectory);
 
   static const _channel = MethodChannel('app/ios');
+  static const _status = EventChannel('app/ios/status');
 
   final String dataDirectory;
+
+  static Stream<String> get status =>
+      _status.receiveBroadcastStream().map((event) => '$event');
 
   static Future<String> dataDir() async =>
       await _channel.invokeMethod<String>('dataDir') ?? '';

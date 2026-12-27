@@ -52,16 +52,33 @@ jobs:
           mkdir -p ../build
           gomobile bind \
             -target=ios \
+            -tags=with_gvisor \
             -trimpath \
             -ldflags "-s -w" \
             -o ../build/Mobile.xcframework \
             ./mobile
           test -d ../build/Mobile.xcframework
 
+      - name: Link Mobile XCFramework into iOS project
+        shell: bash
+        run: |
+          set -e
+          mkdir -p app/ios/Frameworks
+          rm -rf app/ios/Frameworks/Mobile.xcframework
+          cp -R build/Mobile.xcframework app/ios/Frameworks/Mobile.xcframework
+          cd app/ios
+          ruby project_generator.rb
+
       - name: Install CocoaPods
         run: |
           ruby --version
           pod --version
+
+      - name: Install iOS Pods
+        working-directory: app/ios
+        env:
+          FLUTTER_ROOT: ${{ env.FLUTTER_ROOT }}
+        run: pod install --repo-update
 
       - name: Get Flutter dependencies
         working-directory: app

@@ -16,6 +16,10 @@ test -f "$IOS/Runner.xcodeproj/project.pbxproj" ||
   fail "Missing app/ios/Runner.xcodeproj/project.pbxproj."
 test -f "$IOS/Runner/Info.plist" ||
   fail "Missing app/ios/Runner/Info.plist."
+test -f "$IOS/Runner/AppDelegate.swift" ||
+  fail "Missing app/ios/Runner/AppDelegate.swift."
+test -f "$IOS/PacketTunnel/PacketTunnelProvider.swift" ||
+  fail "Missing app/ios/PacketTunnel/PacketTunnelProvider.swift."
 
 PROJECT="$IOS/Runner.xcodeproj/project.pbxproj"
 
