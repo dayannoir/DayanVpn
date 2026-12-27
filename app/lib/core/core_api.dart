@@ -6,6 +6,11 @@ import 'dart:typed_data';
 import 'models.dart';
 import 'relay_test.dart';
 
+/// The user declined an operating-system VPN permission.
+class VpnNotAllowed implements Exception {
+  const VpnNotAllowed();
+}
+
 /// Where the core's API listens and the local token that authorizes the
 /// app (`X-Local-Token`, read from `local-api.token` in the data folder).
 class CoreEndpoint {

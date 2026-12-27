@@ -7,6 +7,7 @@ import 'app_settings.dart';
 import 'core/android_core.dart';
 import 'core/core_api.dart';
 import 'core/core_controller.dart';
+import 'core/mobile_vpn_platform.dart';
 import 'core/updates.dart';
 import 'core/core_process.dart';
 import 'core/ports.dart';
@@ -21,6 +22,7 @@ import 'ui/app.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isAndroid) return runAndroid();
+  if (Platform.isIOS) return runIOS();
   final dataDir = CoreLocator.dataDir(args);
   final settings = await AppSettings.load(dataDir);
   final process = CoreProcess(
@@ -97,5 +99,24 @@ Future<void> runAndroid() async {
     onHide: () => core.onScreen = false,
   );
   Updates.start(core, settings);
+  runApp(VpnApp(core: core, settings: settings));
+}
+
+/// iOS: the core and packet tunnel are provided by the native Runner and
+/// Network Extension. The native implementation is supplied separately.
+Future<void> runIOS() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final mobile = MobileVpnPlatform();
+  final dataDir = await mobile.dataDir();
+  final settings = await AppSettings.load(dataDir);
+  final core = CoreController(
+    mobile.connect,
+    turnOn: mobile.setOn,
+  )..start();
+  AppLifecycleListener(
+    onResume: core.retryNow,
+    onShow: () => core.onScreen = true,
+    onHide: () => core.onScreen = false,
+  );
   runApp(VpnApp(core: core, settings: settings));
 }
