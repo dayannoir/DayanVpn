@@ -31,8 +31,8 @@ const (
 	installFolder = "DayanVPN"
 	displayName   = "DayanVPN TUN"
 	description   = "Runs the TUN mode of DayanVPN."
-	newExeName    = "arman-vpn-tun.new.exe"
-	oldExeName    = "arman-vpn-tun.old.exe"
+	newExeName    = "dayan-vpn-tun.new.exe"
+	oldExeName    = "dayan-vpn-tun.old.exe"
 )
 
 // usersKey holds the SIDs of the users who installed the service, the
@@ -410,7 +410,7 @@ func startDetached(exe, command string, copyFirst bool, args ...string) error {
 		if err != nil {
 			return err
 		}
-		tmp, err := os.CreateTemp(os.TempDir(), "arman-vpn-tun-cleanup-*.exe")
+		tmp, err := os.CreateTemp(os.TempDir(), "dayan-vpn-tun-cleanup-*.exe")
 		if err != nil {
 			return err
 		}

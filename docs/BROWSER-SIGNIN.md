@@ -4,7 +4,7 @@ Mozilla's sign-in servers sit behind a security check that sometimes
 refuses sign-ins that do not come from a real browser. The Windows, macOS,
 and Android apps have a way around it: **sign in with the browser**, where the
 account is added on Mozilla's own sign-in page inside the app. The
-terminal (`arman-vpn-core -add-account`) and the web panel have no
+terminal (`dayan-vpn-core -add-account`) and the web panel have no
 browser, so when the check refuses them, add the account in an app and
 move it over. Accounts made with Google or Apple sign-in (no password)
 also need the browser sign-in.
@@ -37,21 +37,21 @@ folder under `accounts` in the data folder:
 | --- | --- |
 | Windows | `user-data` next to the app, usually `%LOCALAPPDATA%\Programs\DayanVPN\user-data` (installs from before the rename: `...\Firefox VPN Client\user-data`); a portable copy keeps it next to its exe |
 | macOS | `~/Library/Application Support/DayanVPN` |
-| Linux | `~/.local/share/arman-vpn`, or `$XDG_DATA_HOME/arman-vpn`; a service started with `-data-dir` uses that folder |
-| Docker | `/var/lib/arman-vpn` in the volume (`docker stop` before copying files in) |
+| Linux | `~/.local/share/dayanvpn`, or `$XDG_DATA_HOME/dayanvpn`; a service started with `-data-dir` uses that folder |
+| Docker | `/var/lib/dayanvpn` in the volume (`docker stop` before copying files in) |
 
 The web panel's Settings page also names the exact data folder of its
 own device.
 
 1. Stop the program on the target device (on a Linux server:
-   `systemctl stop arman-vpn`, or your service name).
+   `systemctl stop dayanvpn`, or your service name).
 2. Unzip the account folders from the file's `accounts` into the
    target's `accounts` (create `accounts` if it is not there yet). Take
    `accounts/secret.key` too when the target has none: it unlocks the
    stored passwords. Unzipping the whole file replaces the target's
    settings as well.
 3. Start the program again. The account appears in
-   `arman-vpn-core -list-accounts` and in the panel, and joins the
+   `dayan-vpn-core -list-accounts` and in the panel, and joins the
    rotation at the end of the list.
 
 The file holds the accounts' sign-in: whoever has it can use them. Move

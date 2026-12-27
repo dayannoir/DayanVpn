@@ -22,7 +22,7 @@ var pipeName = PipeName
 // also carries in its core folder.
 const (
 	ServiceName = "DayanVPNTun"
-	ExeName     = "arman-vpn-tun.exe"
+	ExeName     = "dayan-vpn-tun.exe"
 )
 
 // ErrNoService means no service answers: it is not installed, or it is

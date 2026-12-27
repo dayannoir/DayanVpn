@@ -14,7 +14,7 @@ import (
 // signedFile writes an executable and its signature by priv.
 func signedFile(t *testing.T, data []byte, priv ed25519.PrivateKey) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "arman-vpn-tun.exe")
+	path := filepath.Join(t.TempDir(), "dayan-vpn-tun.exe")
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -75,10 +75,10 @@ func TestABuildWithoutAKeyTakesNoUpdates(t *testing.T) {
 func TestTheSignatureOfAMacAppsExecutableIsInItsResources(t *testing.T) {
 	app := filepath.Join("Applications", "DayanVPN.app", "Contents")
 	for exe, want := range map[string]string{
-		filepath.Join(app, "MacOS", "arman-vpn-tun"): filepath.Join(app, "Resources", "arman-vpn-tun.sig"),
-		filepath.Join("opt", "arman-vpn-tun", "x"):   filepath.Join("opt", "arman-vpn-tun", "x.sig"),
-		filepath.Join("core", "arman-vpn-tun.exe"):   filepath.Join("core", "arman-vpn-tun.exe.sig"),
-		filepath.Join("MacOS", "arman-vpn-tun"):      filepath.Join("MacOS", "arman-vpn-tun.sig"),
+		filepath.Join(app, "MacOS", "dayan-vpn-tun"): filepath.Join(app, "Resources", "dayan-vpn-tun.sig"),
+		filepath.Join("opt", "dayan-vpn-tun", "x"):   filepath.Join("opt", "dayan-vpn-tun", "x.sig"),
+		filepath.Join("core", "dayan-vpn-tun.exe"):   filepath.Join("core", "dayan-vpn-tun.exe.sig"),
+		filepath.Join("MacOS", "dayan-vpn-tun"):      filepath.Join("MacOS", "dayan-vpn-tun.sig"),
 	} {
 		if got := SignatureFile(exe); got != want {
 			t.Errorf("SignatureFile(%s) = %s, want %s", exe, got, want)

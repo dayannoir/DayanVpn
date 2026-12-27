@@ -4,7 +4,7 @@ import 'dart:io';
 /// AppImage, or the archive's folder run where it was unpacked. It is what
 /// `install.sh desktop` writes for an installed copy, and without one the
 /// desktop knows neither the window's name nor its icon (GNOME showed
-/// "Com.arman.firefoxvpn" and a cog). The entry starts [program] (the
+/// "com.dayanvpn.client" and a cog). The entry starts [program] (the
 /// AppImage file, or the folder's executable), and the icon is copied into
 /// the user's icons, out of the AppImage's mount, which is gone once the
 /// app quits. Each start writes them again when they changed, so a file the

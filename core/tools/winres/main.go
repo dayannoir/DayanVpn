@@ -1,11 +1,11 @@
 // Command winres writes the Windows resources of an executable (its icon,
 // version information, and application manifest) as .syso objects that go
-// build links into the package in the current folder: ./cmd/arman-vpn-core,
-// or with -program tun ./cmd/arman-vpn-tun. scripts/build-windows.ps1 runs
+// build links into the package in the current folder: ./cmd/dayan-vpn-core,
+// or with -program tun ./cmd/dayan-vpn-tun. scripts/build-windows.ps1 runs
 // it before each build with the release version in APP_VERSION (else
 // version.Current):
 //
-//	APP_VERSION=1.1.0 go generate ./cmd/arman-vpn-core ./cmd/arman-vpn-tun
+//	APP_VERSION=1.1.0 go generate ./cmd/dayan-vpn-core ./cmd/dayan-vpn-tun
 //
 // The objects are build output, not kept in Git; a build without them has
 // no icon, version information, or manifest.
@@ -28,10 +28,10 @@ import (
 type program struct{ description, name string }
 
 var programs = map[string]program{
-	"core": {"DayanVPN Core", "arman-vpn-core"},
+	"core": {"DayanVPN Core", "dayan-vpn-core"},
 	// The administrator prompt shows this description when the app
 	// installs the service.
-	"tun": {"DayanVPN TUN", "arman-vpn-tun"},
+	"tun": {"DayanVPN TUN", "dayan-vpn-tun"},
 }
 
 func main() {
@@ -72,8 +72,8 @@ func run(p program) error {
 		winversion.OriginalFilename: p.name + ".exe",
 		winversion.InternalName:     p.name,
 		// The publisher, as in the installer (AppPublisher) and the app.
-		winversion.CompanyName:    "Arman",
-		winversion.LegalCopyright: "Copyright (c) 2026 Arman",
+		winversion.CompanyName:    "DayanVPN",
+		winversion.LegalCopyright: "Copyright (c) 2026 DayanVPN; based on Arman VPN by Arman",
 	} {
 		if err := vi.Set(winversion.LangDefault, key, value); err != nil {
 			return err

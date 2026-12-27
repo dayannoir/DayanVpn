@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Installs arman-vpn-core as a systemd service on Linux, from the source
+# Installs dayan-vpn-core as a systemd service on Linux, from the source
 # tree or from a prebuilt binary. The release's install.sh (at the repository
-# root) runs it with the downloaded binary and keeps it as the arman-vpn
+# root) runs it with the downloaded binary and keeps it as the dayanvpn
 # command.
 #
 # The program and its data folder live together in INSTALL_DIR (portable
-# layout): INSTALL_DIR/arman-vpn-core and INSTALL_DIR/user-data. Settings and
+# layout): INSTALL_DIR/dayan-vpn-core and INSTALL_DIR/user-data. Settings and
 # accounts are managed from the web dashboard (default 127.0.0.1:10820) or
 # with the subcommands below.
 set -euo pipefail
@@ -15,10 +15,10 @@ SERVICE_USER="${SERVICE_USER:-dayanvpn}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/dayanvpn}"
 BINARY="${BINARY:-}"
 PURGE="${PURGE:-0}"
-# How the help and the messages name this script (install.sh: arman-vpn).
+# How the help and the messages name this script (install.sh: dayanvpn).
 SELF="${SELF:-$0}"
 UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-BIN_PATH="$INSTALL_DIR/arman-vpn-core"
+BIN_PATH="$INSTALL_DIR/dayan-vpn-core"
 DATA_DIR="$INSTALL_DIR/user-data"
 # update runs the release's installer, which downloads the newest core,
 # keeps the data folder (accounts, settings, logins), and replaces this
@@ -101,11 +101,11 @@ build_binary() {
     return
   fi
   # Installed as the dayanvpn command (install.sh), with no source tree.
-  [ -d "$(repo_root)/cmd/arman-vpn-core" ] ||
+  [ -d "$(repo_root)/cmd/dayan-vpn-core" ] ||
     die "no source tree to build from; to update, run: sudo $NAME update"
-  command -v go >/dev/null 2>&1 || die "Go is not installed; install Go or pass BINARY=path/to/arman-vpn-core"
+  command -v go >/dev/null 2>&1 || die "Go is not installed; install Go or pass BINARY=path/to/dayan-vpn-core"
   log "building from $(repo_root)"
-  (cd "$(repo_root)" && CGO_ENABLED=0 go build -trimpath -o "$out" ./cmd/arman-vpn-core)
+  (cd "$(repo_root)" && CGO_ENABLED=0 go build -trimpath -o "$out" ./cmd/dayan-vpn-core)
 }
 
 ensure_user() {

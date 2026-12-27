@@ -1,7 +1,7 @@
 # Builds the Windows app with its core into dist\:
 # - DayanVPN-<version>\: DayanVPN.exe (the Flutter app),
-#   core\arman-vpn-core.exe (the Go core, which the app starts with -app),
-#   and core\arman-vpn-tun.exe (the TUN service, which the app or Setup
+#   core\dayan-vpn-core.exe (the Go core, which the app starts with -app),
+#   and core\dayan-vpn-tun.exe (the TUN service, which the app or Setup
 #   installs; scripts\build-windows-tun.ps1 says how it is signed), to run
 #   here;
 # - DayanVPN-<version>-Windows-x64.zip: the portable app, an "DayanVPN"
@@ -69,7 +69,7 @@ Push-Location "$root\core"
 try {
     # The executable's icon and version information (Windows resources).
     $env:APP_VERSION = $version
-    go generate ./cmd/arman-vpn-core
+    go generate ./cmd/dayan-vpn-core
     if ($LASTEXITCODE -ne 0) { throw 'go generate failed' }
     $ldflags = "-s -w -X github.com/dayanvpn/dayanvpn/core/internal/version.Current=$version"
     if ($public) { $ldflags += " -X github.com/dayanvpn/dayanvpn/core/internal/signing.Key=$public" }
@@ -82,9 +82,9 @@ try {
     }
     $ldflags += $local.Ldflags
     if ($local.Tags.Count -gt 0) {
-        go build -trimpath -tags ($local.Tags -join ',') -ldflags $ldflags -o "$out\core\arman-vpn-core.exe" ./cmd/arman-vpn-core
+        go build -trimpath -tags ($local.Tags -join ',') -ldflags $ldflags -o "$out\core\dayan-vpn-core.exe" ./cmd/dayan-vpn-core
     } else {
-        go build -trimpath -ldflags $ldflags -o "$out\core\arman-vpn-core.exe" ./cmd/arman-vpn-core
+        go build -trimpath -ldflags $ldflags -o "$out\core\dayan-vpn-core.exe" ./cmd/dayan-vpn-core
     }
     if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
     & "$PSScriptRoot\build-windows-tun.ps1" -Version $version -Out "$out\core" -PublicKey $public
