@@ -989,7 +989,11 @@ Map<String, Object?> _status() {
           'fastest' => 'fastest',
           _ => 'country',
         },
-        'transport': _proxyConfig['transport'] == 'h2' ? 'HTTP/2' : 'HTTP/3',
+        'transport': switch (_proxyConfig['transport']) {
+          'h1' => 'HTTP/1.1',
+          'h2' => 'HTTP/2',
+          _ => 'HTTP/3',
+        },
         'started_at': _phaseSince.toIso8601String(),
         if (wake) ...{
           'wake_error': _failureDetail(_failure),

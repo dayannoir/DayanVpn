@@ -47,7 +47,7 @@ type ControllerConfig struct {
 	Auth     *runtimeAuth
 	Pass     *guardian.ProxyPassInfo
 	// Transports are the transports to try, the first first
-	// (TransportOrder); empty is HTTP/2 then HTTP/1.1.
+	// (TransportOrder); empty is HTTP/1.1 then HTTP/2.
 	Transports []string
 	// WarpOnly opens every tunnel through WARP alone, not Mozilla
 	// (warp_session.go); Pass is then only a placeholder.
@@ -139,7 +139,7 @@ type Controller struct {
 	closeErr  error
 }
 
-// Transport is the transport the controller uses now (TransportH2, ...).
+// Transport is the transport the controller uses now (TransportH1, ...).
 func (c *Controller) Transport() string { return c.transports.current() }
 
 // Transports is the order a later controller tries, starting at the one in

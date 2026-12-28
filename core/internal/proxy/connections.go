@@ -37,7 +37,7 @@ type Connection struct {
 	// Network is tcp or udp.
 	Network string `json:"network"`
 	Route   string `json:"route"`
-	// Transport is h2 or h3, for a connection through Mozilla.
+	// Transport is h1, h2, or h3, for a connection through Mozilla.
 	Transport string `json:"transport,omitempty"`
 	Up        int64  `json:"up"`
 	Down      int64  `json:"down"`

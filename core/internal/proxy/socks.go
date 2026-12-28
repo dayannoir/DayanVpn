@@ -47,7 +47,7 @@ type SOCKSServer struct {
 	AllowUDP func(host, port string) bool
 	// Conns, when set, lists the connections (the dashboard's Connections),
 	// as Inbound: "tun", or by the client's protocol (socks5, http) when
-	// empty. Transport tells h2 or h3 for a connection through Mozilla.
+	// empty. Transport tells h1, h2, or h3 for a connection through Mozilla.
 	Conns            *Connections
 	Inbound          string
 	Transport        func() string

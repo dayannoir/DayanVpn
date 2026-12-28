@@ -369,7 +369,7 @@
                   </div>
                   <div class="set-row">
                     <span class="set-ic"><svg><use href="#i-bolt"/></svg></span>
-                    <span class="set-text"><span class="set-title">Protocol</span><small>HTTP/3 falls back to HTTP/2 where QUIC is blocked; HTTP/1.1 opens a TLS connection per site connection, for networks that slow or cut long connections</small></span>
+                    <span class="set-text"><span class="set-title">Protocol</span><small>HTTP/1.1 is the default and carries tunnel bytes without HTTP/2 flow control; HTTP/3 falls back to HTTP/2 where QUIC is blocked; HTTP/1.1 opens a TLS connection per site connection, for networks that slow or cut long connections</small></span>
                     <span class="set-ctl">
                       <span class="segs" role="radiogroup" aria-label="Protocol">
                         <label><input type="radio" name="proxy.transport" value="h1"><span>HTTP/1.1</span></label>

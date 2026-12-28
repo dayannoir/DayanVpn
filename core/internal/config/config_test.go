@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -47,7 +48,7 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	if cfg.Proxy.Listen != "127.0.0.1:2080" || cfg.Proxy.Country != "DE" || cfg.Accounts.SwitchThresholdPercent != 80 {
 		t.Fatalf("explicit values not applied: %+v", cfg)
 	}
-	if cfg.Proxy.Transport != "h2" {
+	if cfg.Proxy.Transport != "h1" {
 		t.Fatalf("defaults not kept for omitted fields: %+v", cfg)
 	}
 	if cfg.SystemProxy.Mode != SystemProxyClear {
@@ -58,6 +59,53 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	}
 	if len(cfg.DNS.Servers) != len(DefaultDNSServers) || !cfg.DNS.FallbackToSystem {
 		t.Fatalf("a config without a dns section must use the system resolver with fallback: %+v", cfg.DNS)
+	}
+}
+
+// Version 3 moves the old HTTP/2 default to HTTP/1.1, whose raw CONNECT
+// passthrough has no HTTP/2 send window limiting an upload. Explicit HTTP/3
+// and HTTP/1.1 choices survive, as does an HTTP/2 choice in a current file.
+func TestLoadMigratesTransportAndVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		version   int
+		transport string
+		want      string
+	}{
+		{"old HTTP/2 default", 2, "h2", "h1"},
+		{"old HTTP/3 choice", 2, "h3", "h3"},
+		{"old HTTP/1.1 choice", 2, "h1", "h1"},
+		{"current HTTP/2 choice", CurrentVersion, "h2", "h2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), FileName)
+			body := fmt.Sprintf(`{"version":%d,"proxy":{"transport":%q}}`, tc.version, tc.transport)
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, created, err := Load(path)
+			if err != nil || created {
+				t.Fatalf("Load: created=%v err=%v", created, err)
+			}
+			if cfg.Proxy.Transport != tc.want || cfg.Version != CurrentVersion {
+				t.Fatalf("loaded transport=%q version=%d, want %q and %d", cfg.Proxy.Transport, cfg.Version, tc.want, CurrentVersion)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved Config
+			if err := json.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved.Proxy.Transport != tc.want || saved.Version != CurrentVersion {
+				t.Fatalf("saved transport=%q version=%d, want %q and %d", saved.Proxy.Transport, saved.Version, tc.want, CurrentVersion)
+			}
+			again, created, err := Load(path)
+			if err != nil || created || again.Proxy.Transport != tc.want || again.Version != CurrentVersion {
+				t.Fatalf("second Load: created=%v transport=%q version=%d err=%v", created, again.Proxy.Transport, again.Version, err)
+			}
+		})
 	}
 }
 
@@ -673,7 +721,7 @@ func TestResetConnection(t *testing.T) {
 
 	got := ResetConnection(cfg)
 	def := Default()
-	if got.Proxy.Transport != "h2" || got.Proxy.IPVersion != "auto" {
+	if got.Proxy.Transport != "h1" || got.Proxy.IPVersion != "auto" {
 		t.Fatalf("proxy: %+v", got.Proxy)
 	}
 	if got.Network.HelloSplit != def.Network.HelloSplit || !got.Network.SharedRelayEnabled ||

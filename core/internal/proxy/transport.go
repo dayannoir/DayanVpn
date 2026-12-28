@@ -9,20 +9,30 @@ import (
 	"github.com/dayanvpn/dayanvpn/core/internal/logx"
 )
 
-// The transport to Mozilla's server: HTTP/2 (one TLS connection over TCP
-// for every tunnel), HTTP/3 (QUIC, over UDP), or HTTP/1.1 (a TLS connection
-// per tunnel). The user's choice (proxy.transport) is tried first; when it
-// does not connect, or keeps failing once connected, the others are used
-// instead, for that controller and the engine's later wakes, until the
-// network changes. What the user wants is to connect; the setting itself
-// stays as it is. HTTP/3 is tried only when chosen: a network that blocks
-// much, as in Iran, rarely lets QUIC through, so trying it would only add
-// a wait. HTTP/2 gives way to HTTP/1.1 only when HTTP/2 itself fails (the
-// server does not take it, or its connection breaks the protocol): the two
-// take the same path (TCP and TLS), so an address that does not answer or
-// a slow network fails HTTP/1.1 too, and worse, since it needs a
-// connection per tunnel where HTTP/2 needs one. From HTTP/1.1 and HTTP/3,
-// any failure moves on.
+// The transport to Mozilla's server: HTTP/1.1 (a TLS connection per tunnel,
+// raw bytes after the CONNECT), HTTP/2 (one TLS connection over TCP for
+// every tunnel), or HTTP/3 (QUIC, over UDP). The user's choice
+// (proxy.transport) is tried first; when it does not connect, or keeps
+// failing once connected, the others are used instead, for that controller
+// and the engine's later wakes, until the network changes. What the user
+// wants is to connect; the setting itself stays as it is. HTTP/3 is tried
+// only when chosen: a network that blocks much, as in Iran, rarely lets
+// QUIC through, so trying it would only add a wait.
+//
+// HTTP/1.1 is the default, not HTTP/2: a CONNECT tunnel over HTTP/1.1
+// carries the bytes as raw TCP with no HTTP/2 flow control, so an upload
+// is bounded only by TCP, which on the measured path reaches the same
+// 30+ Mbps the download reaches. HTTP/2's send window is granted one
+// WINDOW_UPDATE at a time by the server and is not controllable from the
+// client (http2.Conf sets receive windows only), so the same path caps an
+// upload at roughly that grant over the round trip — a real, measured
+// upload-throughput regression (Windows: 13 Mbps up vs 30+ Mbps down).
+// HTTP/2 gives way to HTTP/1.1 only when HTTP/2 itself fails (the server
+// does not take it, or its connection breaks the protocol): the two take
+// the same path (TCP and TLS), so an address that does not answer or a
+// slow network fails HTTP/1.1 too, and worse, since it needs a connection
+// per tunnel where HTTP/2 needs one. From HTTP/1.1 and HTTP/3, any
+// failure moves on.
 
 const (
 	TransportH2 = "h2"
@@ -36,16 +46,21 @@ const (
 // tried before another server.
 const transportStrikes = 2
 
-// TransportOrder returns the transports to try: preferred first, then
-// HTTP/2 and HTTP/1.1.
+// TransportOrder returns the transports to try: preferred first, then the
+// others. HTTP/1.1 leads when no transport is chosen, for the reason above;
+// an explicit HTTP/3 choice keeps its HTTP/2 then HTTP/1.1 fallback.
 func TransportOrder(preferred string) []string {
 	switch preferred {
 	case TransportH2, TransportH3, TransportH1:
 	default:
-		preferred = TransportH2
+		preferred = TransportH1
 	}
 	order := []string{preferred}
-	for _, t := range []string{TransportH2, TransportH1} {
+	fallback := []string{TransportH2, TransportH1}
+	if preferred == TransportH1 {
+		fallback = []string{TransportH1, TransportH2}
+	}
+	for _, t := range fallback {
 		if t != preferred {
 			order = append(order, t)
 		}
@@ -65,7 +80,8 @@ func TransportName(t string) string {
 }
 
 // transportState is a controller's transport: the one in use, of the
-// order to try, and the failures in a row of it. A nil one is HTTP/2 alone.
+// order to try, and the failures in a row of it. A nil one is HTTP/1.1
+// alone.
 type transportState struct {
 	mu      sync.Mutex
 	order   []string
@@ -75,14 +91,14 @@ type transportState struct {
 
 func newTransportState(order []string) *transportState {
 	if len(order) == 0 {
-		order = TransportOrder(TransportH2)
+		order = TransportOrder(TransportH1)
 	}
 	return &transportState{order: append([]string(nil), order...)}
 }
 
 func (t *transportState) current() string {
 	if t == nil {
-		return TransportH2
+		return TransportH1
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -93,7 +109,7 @@ func (t *transportState) current() string {
 // wake to start where this one ended.
 func (t *transportState) fromCurrent() []string {
 	if t == nil {
-		return []string{TransportH2}
+		return []string{TransportH1}
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()

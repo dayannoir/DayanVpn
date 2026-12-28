@@ -10,18 +10,33 @@ import (
 	"golang.org/x/net/http2"
 )
 
-// The user's transport first, then HTTP/2 and HTTP/1.1; HTTP/3 only when
-// chosen.
+// The user's transport first, then the others; HTTP/3 only when chosen.
+// With no transport chosen, HTTP/1.1 leads: its raw CONNECT passthrough
+// has no HTTP/2 flow control, so an upload is bounded by TCP like a
+// download, not by the server-granted HTTP/2 send window.
 func TestTransportOrder(t *testing.T) {
 	for preferred, want := range map[string][]string{
 		"h1": {"h1", "h2"},
 		"h2": {"h2", "h1"},
 		"h3": {"h3", "h2", "h1"},
-		"":   {"h2", "h1"},
+		"":   {"h1", "h2"},
 	} {
 		if got := TransportOrder(preferred); !reflect.DeepEqual(got, want) {
 			t.Fatalf("%q: %v", preferred, got)
 		}
+	}
+}
+
+// A controller with no transport configured defaults to HTTP/1.1, the
+// upload-throughput default; a nil state reports it too.
+func TestTransportDefaultIsH1(t *testing.T) {
+	s := newTransportState(nil)
+	if s.current() != TransportH1 {
+		t.Fatalf("default transport %s, want %s", s.current(), TransportH1)
+	}
+	var nilState *transportState
+	if nilState.current() != TransportH1 {
+		t.Fatalf("nil transport state %s, want %s", nilState.current(), TransportH1)
 	}
 }
 

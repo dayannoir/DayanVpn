@@ -29,7 +29,7 @@ import (
 )
 
 // CurrentVersion is the config schema version written by this build.
-const CurrentVersion = 2
+const CurrentVersion = 3
 
 // FileName is the config file name inside the data directory.
 const FileName = "config.json"
@@ -273,8 +273,11 @@ type Proxy struct {
 	Country string `json:"country"`
 	// Server pins an exact upstream host:port.
 	Server string `json:"server"`
-	// Transport is "h2" (HTTP/2 over TCP), "h3" (HTTP/3 over QUIC), or "h1"
-	// (HTTP/1.1 over TLS, a connection per tunnel).
+	// Transport is "h1" (HTTP/1.1 over TLS, a connection per tunnel, raw
+	// bytes after the CONNECT), "h2" (HTTP/2 over TCP), or "h3" (HTTP/3
+	// over QUIC). "h1" is the default: it carries an upload as raw TCP with
+	// no HTTP/2 flow control, so an upload is bounded by TCP like a
+	// download, not by the server-granted HTTP/2 send window.
 	Transport string `json:"transport"`
 	// IPVersion is the IP version of the connections to Mozilla's servers
 	// alone (not the sign-in, the DNS, or the API): "auto" tries IPv4 first
@@ -447,7 +450,7 @@ func Default() Config {
 		Version: CurrentVersion,
 		Proxy: Proxy{
 			Listen:              DefaultProxyListen,
-			Transport:           "h2",
+			Transport:           "h1",
 			IPVersion:           "auto",
 			UpstreamConnections: 1,
 			MaxConnections:      256,
@@ -645,6 +648,23 @@ func Load(path string) (cfg Config, created bool, err error) {
 	// the Direct list now, where the user can change them.
 	if cfg.Version < 2 {
 		cfg.Routing.Direct = routing.WithRegionRules(cfg.Routing.Region, cfg.Routing.Direct)
+		rewrite = true
+	}
+	// Version 3 made HTTP/1.1 the default transport. An older file that
+	// still holds the previous default, HTTP/2, carries the upload
+	// through HTTP/2's flow-control send window (granted one WINDOW_UPDATE
+	// at a time by the server, not client-controllable), which caps an
+	// upload well below what TCP can carry. Move it to HTTP/1.1, whose
+	// raw CONNECT passthrough is bounded by TCP alone; an explicit "h3" or
+	// "h1" choice is left as the user set it.
+	if cfg.Version < 3 && cfg.Proxy.Transport == "h2" {
+		cfg.Proxy.Transport = "h1"
+		rewrite = true
+	}
+	// Persist the schema version even when an older file already chose
+	// HTTP/1.1 or HTTP/3, so the migration does not run on every load.
+	if cfg.Version < CurrentVersion {
+		cfg.Version = CurrentVersion
 		rewrite = true
 	}
 	if err := cfg.Validate(); err != nil {
