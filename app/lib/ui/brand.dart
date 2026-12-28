@@ -119,7 +119,7 @@ abstract final class DayanElevation {
   static BoxShadow shadow(double elevation, [Color? color]) => BoxShadow(
         color: (color ?? Dayan.blue600).withValues(alpha: 0.35 * elevation),
         blurRadius: 18.0 * elevation,
-        offset: const Offset(0, 6 * elevation),
+        offset: Offset(0, 6 * elevation),
       );
 }
 
@@ -257,7 +257,6 @@ ThemeData dayanvpnTheme(Brightness brightness, Locale locale) {
   return base.copyWith(
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: dark ? Dayan.ink900 : Dayan.paper,
-      surfaceTintColor: Colors.transparent,
       selectedLabelTextStyle: base.textTheme.labelLarge!.copyWith(
         fontSize: 15.5,
         fontWeight: FontWeight.w700,
