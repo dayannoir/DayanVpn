@@ -48,9 +48,10 @@ jobs:
         # Capture full output; do not skip or filter failing tests.
         run: |
           go test ./... 2>&1 | tee /tmp/gotest.out
-          echo "exit=${PIPESTATUS[0]}" >> /tmp/gotest.out
+          test_status=${PIPESTATUS[0]}
+          echo "exit=${test_status}" >> /tmp/gotest.out
           # Propagate the real exit status so the step fails correctly.
-          exit "${PIPESTATUS[0]}"
+          exit "${test_status}"
 
       - name: Post Go test failures as a PR comment
         if: failure() && github.event.pull_request

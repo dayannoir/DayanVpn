@@ -97,7 +97,7 @@ func (f *controllerTransportFixture) serveConn(raw net.Conn) {
 		return
 	}
 	if server.ConnectionState().NegotiatedProtocol == alpnH2 {
-		(&http2.Server{}).ServeConn(server, &http2.ServeConnOpts{Handler: controllerTransportEcho})
+		(&http2.Server{}).ServeConn(server, &http2.ServeConnOpts{Handler: http.HandlerFunc(controllerTransportEcho)})
 		return
 	}
 
