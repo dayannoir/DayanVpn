@@ -275,9 +275,9 @@ type Proxy struct {
 	Server string `json:"server"`
 	// Transport is "h1" (HTTP/1.1 over TLS, a connection per tunnel, raw
 	// bytes after the CONNECT), "h2" (HTTP/2 over TCP), or "h3" (HTTP/3
-	// over QUIC). "h1" is the default: it carries an upload as raw TCP with
-	// no HTTP/2 flow control, so an upload is bounded by TCP like a
-	// download, not by the server-granted HTTP/2 send window.
+	// over QUIC). "h1" is the default for new configurations. It avoids
+	// HTTP/2 stream flow control; any throughput difference on a particular
+	// network must be established by a controlled measurement.
 	Transport string `json:"transport"`
 	// IPVersion is the IP version of the connections to Mozilla's servers
 	// alone (not the sign-in, the DNS, or the API): "auto" tries IPv4 first
@@ -609,6 +609,22 @@ func Load(path string) (cfg Config, created bool, err error) {
 		}
 		rewrite = true
 	}
+	// Decode the original JSON as well as Config. A missing version is an
+	// old file, not the current default version, and a missing transport is
+	// different from an explicitly serialized "h2". The old Save method
+	// always wrote transport, so those two cases cannot be inferred from the
+	// decoded Config alone.
+	var raw struct {
+		Version *int                      `json:"version"`
+		Proxy   map[string]json.RawMessage `json:"proxy"`
+	}
+	_ = json.Unmarshal(data, &raw) // the Config decode above validated its shape
+	if raw.Version == nil {
+		cfg.Version = 0
+	} else {
+		cfg.Version = *raw.Version
+	}
+	_, transportPresent := raw.Proxy["transport"]
 	if cfg.Version > CurrentVersion {
 		return Config{}, false, fmt.Errorf("%s has config version %d; this build supports up to %d", path, cfg.Version, CurrentVersion)
 	}
@@ -650,19 +666,20 @@ func Load(path string) (cfg Config, created bool, err error) {
 		cfg.Routing.Direct = routing.WithRegionRules(cfg.Routing.Region, cfg.Routing.Direct)
 		rewrite = true
 	}
-	// Version 3 made HTTP/1.1 the default transport. An older file that
-	// still holds the previous default, HTTP/2, carries the upload
-	// through HTTP/2's flow-control send window (granted one WINDOW_UPDATE
-	// at a time by the server, not client-controllable), which caps an
-	// upload well below what TCP can carry. Move it to HTTP/1.1, whose
-	// raw CONNECT passthrough is bounded by TCP alone; an explicit "h3" or
-	// "h1" choice is left as the user set it.
-	if cfg.Version < 3 && cfg.Proxy.Transport == "h2" {
-		cfg.Proxy.Transport = "h1"
+	// Version 3 made HTTP/1.1 the default for new configurations. An old
+	// file that omitted transport used the old HTTP/2 default, so restore
+	// that default before advancing the schema. An old file that explicitly
+	// serialized HTTP/2 is left alone: Save wrote the field even when it was
+	// only the old default, and there is no provenance with which to tell
+	// an explicit choice from that value. Never rewrite a serialized h2 to
+	// h1 during this migration.
+	if cfg.Version < 3 && !transportPresent {
+		cfg.Proxy.Transport = "h2"
 		rewrite = true
 	}
 	// Persist the schema version even when an older file already chose
-	// HTTP/1.1 or HTTP/3, so the migration does not run on every load.
+	// HTTP/1.1, HTTP/2, or HTTP/3, so the migration does not run on every
+	// load.
 	if cfg.Version < CurrentVersion {
 		cfg.Version = CurrentVersion
 		rewrite = true

@@ -38,7 +38,8 @@ func TestLoadCreatesDefaultConfig(t *testing.T) {
 
 func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
-	if err := os.WriteFile(path, []byte(`{"proxy":{"listen":"127.0.0.1:2080","country":"DE"},"accounts":{"switch_threshold_percent":80}}`), 0o600); err != nil {
+	body := fmt.Sprintf(`{"version":%d,"proxy":{"listen":"127.0.0.1:2080","country":"DE"},"accounts":{"switch_threshold_percent":80}}`, CurrentVersion)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, err := Load(path)
@@ -62,25 +63,28 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	}
 }
 
-// Version 3 moves the old HTTP/2 default to HTTP/1.1, whose raw CONNECT
-// passthrough has no HTTP/2 send window limiting an upload. Explicit HTTP/3
-// and HTTP/1.1 choices survive, as does an HTTP/2 choice in a current file.
+// Version 3 changes the default for new files only. An old file that
+// omitted transport used the old HTTP/2 default; an old serialized HTTP/2
+// value is preserved because the old Save method did not record whether it
+// was a default or an explicit choice. Current files that omit transport
+// use HTTP/1.1.
 func TestLoadMigratesTransportAndVersion(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		version   int
-		transport string
-		want      string
+		name string
+		body string
+		want string
 	}{
-		{"old HTTP/2 default", 2, "h2", "h1"},
-		{"old HTTP/3 choice", 2, "h3", "h3"},
-		{"old HTTP/1.1 choice", 2, "h1", "h1"},
-		{"current HTTP/2 choice", CurrentVersion, "h2", "h2"},
+		{"old serialized HTTP/2", `{"version":2,"proxy":{"transport":"h2"}}`, "h2"},
+		{"old HTTP/3 choice", `{"version":2,"proxy":{"transport":"h3"}}`, "h3"},
+		{"old HTTP/1.1 choice", `{"version":2,"proxy":{"transport":"h1"}}`, "h1"},
+		{"old omitted transport", `{"version":2,"proxy":{}}`, "h2"},
+		{"old file without version or transport", `{"proxy":{}}`, "h2"},
+		{"current HTTP/2 choice", fmt.Sprintf(`{"version":%d,"proxy":{"transport":"h2"}}`, CurrentVersion), "h2"},
+		{"current omitted transport", fmt.Sprintf(`{"version":%d,"proxy":{}}`, CurrentVersion), "h1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), FileName)
-			body := fmt.Sprintf(`{"version":%d,"proxy":{"transport":%q}}`, tc.version, tc.transport)
-			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			cfg, created, err := Load(path)
@@ -100,6 +104,17 @@ func TestLoadMigratesTransportAndVersion(t *testing.T) {
 			}
 			if saved.Proxy.Transport != tc.want || saved.Version != CurrentVersion {
 				t.Fatalf("saved transport=%q version=%d, want %q and %d", saved.Proxy.Transport, saved.Version, tc.want, CurrentVersion)
+			}
+			// Check the serialized value too: preserving the decoded value is
+			// not enough if Save were to rewrite it during migration.
+			var raw struct {
+				Proxy map[string]json.RawMessage `json:"proxy"`
+			}
+			if err := json.Unmarshal(data, &raw); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(raw.Proxy["transport"]); got != fmt.Sprintf("%q", tc.want) {
+				t.Fatalf("serialized transport=%s, want %q", got, tc.want)
 			}
 			again, created, err := Load(path)
 			if err != nil || created || again.Proxy.Transport != tc.want || again.Version != CurrentVersion {

@@ -574,12 +574,16 @@ func (c *Controller) redialLocked(token string, expiresAt time.Time) error {
 // the new server is dialed at once.
 func (c *Controller) dialSession(token string) (proxySession, error) {
 	from := c.currentServer()
-	session, err := c.sessionFactory(token)
+	session, err := dialWithTransportFallback(func() (proxySession, error) {
+		return c.sessionFactory(token)
+	}, c.transports)
 	if err == nil || !c.failOver(from, err) {
 		return session, err
 	}
 	next := c.currentServer()
-	session, err = c.sessionFactory(token)
+	session, err = dialWithTransportFallback(func() (proxySession, error) {
+		return c.sessionFactory(token)
+	}, c.transports)
 	if err != nil {
 		c.failOver(next, err)
 		return nil, err

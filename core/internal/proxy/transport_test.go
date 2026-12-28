@@ -11,9 +11,8 @@ import (
 )
 
 // The user's transport first, then the others; HTTP/3 only when chosen.
-// With no transport chosen, HTTP/1.1 leads: its raw CONNECT passthrough
-// has no HTTP/2 flow control, so an upload is bounded by TCP like a
-// download, not by the server-granted HTTP/2 send window.
+// With no transport chosen, HTTP/1.1 leads as the default for new configs.
+// The order says nothing about relative throughput; that needs a benchmark.
 func TestTransportOrder(t *testing.T) {
 	for preferred, want := range map[string][]string{
 		"h1": {"h1", "h2"},
@@ -27,8 +26,8 @@ func TestTransportOrder(t *testing.T) {
 	}
 }
 
-// A controller with no transport configured defaults to HTTP/1.1, the
-// upload-throughput default; a nil state reports it too.
+// A controller with no transport configured defaults to HTTP/1.1; a nil
+// state reports the same default.
 func TestTransportDefaultIsH1(t *testing.T) {
 	s := newTransportState(nil)
 	if s.current() != TransportH1 {

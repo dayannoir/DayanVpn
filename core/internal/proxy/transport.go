@@ -19,14 +19,11 @@ import (
 // only when chosen: a network that blocks much, as in Iran, rarely lets
 // QUIC through, so trying it would only add a wait.
 //
-// HTTP/1.1 is the default, not HTTP/2: a CONNECT tunnel over HTTP/1.1
-// carries the bytes as raw TCP with no HTTP/2 flow control, so an upload
-// is bounded only by TCP, which on the measured path reaches the same
-// 30+ Mbps the download reaches. HTTP/2's send window is granted one
-// WINDOW_UPDATE at a time by the server and is not controllable from the
-// client (http2.Conf sets receive windows only), so the same path caps an
-// upload at roughly that grant over the round trip — a real, measured
-// upload-throughput regression (Windows: 13 Mbps up vs 30+ Mbps down).
+// HTTP/1.1 is the default for new configurations, not HTTP/2. It carries
+// CONNECT bytes as raw TCP after the response and does not use HTTP/2 stream
+// flow control. That is a transport difference, not evidence of a throughput
+// improvement: a controlled A/B measurement is required before attributing a
+// regression to HTTP/2 or claiming that HTTP/1.1 is faster.
 // HTTP/2 gives way to HTTP/1.1 only when HTTP/2 itself fails (the server
 // does not take it, or its connection breaks the protocol): the two take
 // the same path (TCP and TLS), so an address that does not answer or a
@@ -94,6 +91,25 @@ func newTransportState(order []string) *transportState {
 		order = TransportOrder(TransportH1)
 	}
 	return &transportState{order: append([]string(nil), order...)}
+}
+
+// dialWithTransportFallback dials until one transport connects or the
+// transport policy rejects the next one. Startup, redials, and reconnects
+// must all use this path: a successful state transition alone does not prove
+// that a session or tunnel works.
+func dialWithTransportFallback(factory func() (proxySession, error), transports *transportState) (proxySession, error) {
+	if transports == nil {
+		transports = newTransportState(nil)
+	}
+	for {
+		session, err := factory()
+		if err == nil {
+			return session, nil
+		}
+		if !transports.advance(err) {
+			return nil, err
+		}
+	}
 }
 
 func (t *transportState) current() string {

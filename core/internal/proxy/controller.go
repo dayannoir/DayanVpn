@@ -195,10 +195,9 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 		})
 	}
 
-	session, err := factory(cfg.ProxyURL, cfg.Pass.RawToken)
-	for err != nil && transports.advance(err) {
-		session, err = factory(cfg.ProxyURL, cfg.Pass.RawToken)
-	}
+	session, err := dialWithTransportFallback(func() (proxySession, error) {
+		return factory(cfg.ProxyURL, cfg.Pass.RawToken)
+	}, transports)
 	if err != nil {
 		return nil, err
 	}
@@ -508,7 +507,9 @@ func (c *Controller) Reconnect() error {
 	token, expiresAt := old.rawToken, old.expiresAt
 	c.mu.Unlock()
 	c.udp.reset()
-	session, err := c.sessionFactory(token)
+	session, err := dialWithTransportFallback(func() (proxySession, error) {
+		return c.sessionFactory(token)
+	}, c.transports)
 	if err != nil {
 		return err
 	}
