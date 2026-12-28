@@ -1,7 +1,3 @@
-import 'package:flutter/material.dart';
-
-import 'widgets.dart';
-
 /// The DayanVPN design system.
 ///
 /// DayanVPN is *the quiet shield*: a premium VPN that stays out of the way,
@@ -15,6 +11,10 @@ import 'widgets.dart';
 /// radius and elevation. Components should reference [Dayan] rather than
 /// hard-coding hex values, so a future brand refinement touches one file.
 library;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'widgets.dart';
 
 abstract final class Dayan {
   // ── Surfaces (the navy canvas) ──────────────────────────────────────────

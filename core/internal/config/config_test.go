@@ -75,13 +75,13 @@ func TestLoadMigratesTransportAndVersion(t *testing.T) {
 		want           string
 		omitSerialized bool
 	}{
-		{"old serialized HTTP/2", `{"version":2,"proxy":{"transport":"h2"}}`, "h2"},
-		{"old HTTP/3 choice", `{"version":2,"proxy":{"transport":"h3"}}`, "h3"},
-		{"old HTTP/1.1 choice", `{"version":2,"proxy":{"transport":"h1"}}`, "h1"},
-		{"old omitted transport", `{"version":2,"proxy":{}}`, "h2"},
-		{"old file without version or transport", `{"proxy":{}}`, "h2"},
-		{"current HTTP/2 choice", fmt.Sprintf(`{"version":%d,"proxy":{"transport":"h2"}}`, CurrentVersion), "h2"},
-		{"current omitted transport", fmt.Sprintf(`{"version":%d,"proxy":{}}`, CurrentVersion), "h1", true},
+		{name: "old serialized HTTP/2", body: `{"version":2,"proxy":{"transport":"h2"}}`, want: "h2"},
+		{name: "old HTTP/3 choice", body: `{"version":2,"proxy":{"transport":"h3"}}`, want: "h3"},
+		{name: "old HTTP/1.1 choice", body: `{"version":2,"proxy":{"transport":"h1"}}`, want: "h1"},
+		{name: "old omitted transport", body: `{"version":2,"proxy":{}}`, want: "h2"},
+		{name: "old file without version or transport", body: `{"proxy":{}}`, want: "h2"},
+		{name: "current HTTP/2 choice", body: fmt.Sprintf(`{"version":%d,"proxy":{"transport":"h2"}}`, CurrentVersion), want: "h2"},
+		{name: "current omitted transport", body: fmt.Sprintf(`{"version":%d,"proxy":{}}`, CurrentVersion), want: "h1", omitSerialized: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), FileName)

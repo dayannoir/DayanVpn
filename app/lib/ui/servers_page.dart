@@ -391,7 +391,7 @@ class _ServersPageState extends State<ServersPage> {
             ),
             _ChoiceRow(
               leading: const _IconTile(
-                child: DayanIcon(DayanIcon.Kind.bolt, size: 20),
+                child: DayanIcon(DayanIconKind.bolt, size: 20),
               ),
               title: l.modeFastest,
               subtitle: l.modeFastestHint,

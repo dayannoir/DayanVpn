@@ -40,6 +40,11 @@ func TestManifestDownloadUsesExactURLsAndSurvivesRestart(t *testing.T) {
 		w.Write(r.files[file])
 	}))
 	defer server.Close()
+	// The cached-install check below must not contact this TLS server. Give
+	// the default source a valid, non-loopback URL so New does not disable
+	// the custom transport used by this test; the downloaded package is
+	// already ready when installed creates its manager.
+	t.Setenv(ServerEnv, "https://updates.example.invalid")
 	source := Source{File: name, URL: server.URL + "/fetch?arch=x64", ChecksumsURL: server.URL + "/metadata/checksums", SignatureURL: server.URL + "/metadata/signature"}
 	appDir, dataDir := appFolder(t, "1.0.0", true)
 	opts := Options{DataDir: dataDir, AppDir: appDir, Current: "1.0.0", Transports: func() []http.RoundTripper {

@@ -2163,7 +2163,7 @@ class _PowerOrb extends StatelessWidget {
                   autofocus: autofocus,
                   onTap: busy ? null : onPressed,
                   child: DayanIcon(
-                    on ? DayanIcon.Kind.shieldCheck : DayanIcon.Kind.shieldOff,
+                    on ? DayanIconKind.shieldCheck : DayanIconKind.shieldOff,
                     size: 58 * scale,
                     color: on ? Colors.white : (p.dark ? p.muted : p.idle),
                   ),

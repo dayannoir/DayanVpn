@@ -85,7 +85,7 @@ class _WelcomePageState extends State<WelcomePage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DayanIcon(
-                    DayanIcon.Kind.shield,
+                    DayanIconKind.shield,
                     size: 56,
                     color: theme.colorScheme.primary,
                   ),
