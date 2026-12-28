@@ -1,0 +1,55 @@
+
+name: DayanVPN Flutter Tests
+
+# Automated Flutter/Dart test suite for the app. Runs on every push to main
+# and every pull request targeting main, so a regression in the app's state,
+# routing, or core-bridge logic is caught before it merges. This job only
+# runs `flutter test`; it does not build a platform binary, so it does not
+# duplicate the Android or Windows build workflows.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show Flutter and Dart versions
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Fetch Flutter dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Run Flutter tests
+        working-directory: app
+        run: flutter test
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-test-log
+          path: app/build/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7

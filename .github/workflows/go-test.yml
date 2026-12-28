@@ -1,0 +1,53 @@
+
+name: DayanVPN Go Tests
+
+# Automated Go test suite for the dayan-vpn-core and dayan-vpn-tun packages.
+# Runs on every push to main and every pull request targeting main, so a
+# regression in the core's proxy/SOCKS5/TUN logic is caught before it merges.
+# The existing Android and Windows build workflows are unaffected: this job
+# only compiles and tests the Go code, it does not produce platform artifacts.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.27.2
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: core/go.sum
+
+      - name: Show Go toolchain
+        run: go version
+
+      - name: Download Go module dependencies
+        working-directory: core
+        run: go mod download
+
+      - name: Run Go tests (core)
+        working-directory: core
+        run: go test ./...
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-test-log
+          path: core/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
