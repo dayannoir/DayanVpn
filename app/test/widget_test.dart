@@ -4154,6 +4154,7 @@ void main() {
         args: args,
         allowUnconfigured: true,
       );
+      addTearDown(Updates.reset);
       Updates.available.value = found;
       await tester.pumpWidget(VpnApp(core: core, settings: settings));
       core.start();
@@ -4198,11 +4199,11 @@ void main() {
         await tester.tap(find.text('Go to updates'));
         await tester.pumpAndSettle();
         expect(find.text('Important service notice'), findsNothing);
-        expect(
-          find.widgetWithText(OutlinedButton, 'Check for updates'),
-          findsOneWidget,
-        );
-        expect(button('Download'), findsOneWidget);
+        // The About page is open, but this fork hides update controls when
+        // no DayanVPN update endpoint is configured.
+        expect(find.text('9.9'), findsOneWidget);
+        expect(find.text('Check for updates'), findsNothing);
+        expect(button('Download'), findsNothing);
         expect(
           Updates
               .announcements
