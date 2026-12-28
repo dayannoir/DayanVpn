@@ -46,11 +46,14 @@ const warpOrange = Color(0xFFF38020);
 const downloadColor = Color(0xFF00A3A8);
 const uploadColor = Color(0xFF9CAF00);
 
+// Status palette. Values mirror the DayanVPN brand system (brand.dart);
+// they are repeated here as literals to avoid a circular import, since
+// brand.dart already depends on this file for languageFont().
 abstract final class StatusColors {
-  static const good = Color(0xFF22A06B);
-  static const busy = Color(0xFFE2A400);
-  static const bad = Color(0xFFE5484D);
-  static const idle = Color(0xFF8B8D98);
+  static const good = Color(0xFF16C7A8); // Dayan.statusConnected (teal)
+  static const busy = Color(0xFFFFB547); // Dayan.statusConnecting (amber)
+  static const bad = Color(0xFFFF5C7A); // Dayan.statusError (rose)
+  static const idle = Color(0xFF6E7BA8); // Dayan.statusIdle (slate)
 }
 
 /// How the app presents the engine state.
@@ -177,14 +180,16 @@ String locationName(AppLocalizations l, String code, String name) =>
     : countryName(l, code, name);
 
 /// The phone home's colors: a deep navy night and the state's light.
+// The phone's home palette. Values mirror the DayanVPN brand system
+// (brand.dart); repeated here as literals to avoid a circular import.
 abstract final class Midnight {
-  static const top = Color(0xFF141B3D);
-  static const bottom = Color(0xFF070A18);
-  static const connected = Color(0xFF10D9A0);
-  static const busy = Color(0xFFFFB547);
-  static const error = Color(0xFFFF5C7A);
-  static const idle = Color(0xFF7C83FF);
-  static const muted = Color(0xFF9AA3C7);
+  static const top = Color(0xFF0C1428); // Dayan.ink850
+  static const bottom = Color(0xFF080E1F); // Dayan.ink900
+  static const connected = Color(0xFF16C7A8); // Dayan.statusConnected
+  static const busy = Color(0xFFFFB547); // Dayan.statusConnecting
+  static const error = Color(0xFFFF5C7A); // Dayan.statusError
+  static const idle = Color(0xFF6E7BA8); // Dayan.statusIdle
+  static const muted = Color(0xFF9BA6C9); // Dayan.onInkMuted
 }
 
 /// A dark theme for the phone's home and its navigation bar, with the

@@ -226,6 +226,87 @@ def macos(glyph):
         big.resize((n, n), Image.LANCZOS).save(os.path.join(folder, 'app_icon_%d.png' % n), optimize=True)
 
 
+# The DayanVPN brand canvas and the symbol's gradient. The iOS icon is the
+# four-ring symbol in the brand's electric-blue-to-cyan gradient over a
+# navy diagonal gradient — the same identity the app's screens use.
+INK_DEEP = (8, 14, 31, 255)      # Dayan.ink900
+INK_HIGH = (18, 30, 58, 255)     # Dayan.ink800
+BLUE = (46, 107, 255, 255)       # Dayan.blue600
+CYAN = (34, 211, 238, 255)       # Dayan.cyan400
+
+
+def _diag_gradient(size, c1, c2):
+    """A size×size RGBA diagonal gradient from c1 (top-left) to c2
+    (bottom-right), drawn as an 'L' ramp rotated 45°."""
+    ramp = Image.new('L', (1, size), 0)
+    for y in range(size):
+        ramp.putpixel((0, y), int(round(255 * y / max(1, size - 1))))
+    ramp = ramp.resize((size, size), Image.LANCZOS).rotate(
+        -45, expand=False, resample=Image.BICUBIC)
+    r1, g1, b1 = c1[:3]
+    r2, g2, b2 = c2[:3]
+    ramp_px = ramp.load()
+    out = Image.new('RGBA', (size, size))
+    out_px = out.load()
+    for y in range(size):
+        for x in range(size):
+            t = ramp_px[x, y] / 255.0
+            out_px[x, y] = (
+                int(r1 + (r2 - r1) * t),
+                int(g1 + (g2 - g1) * t),
+                int(b1 + (b2 - b1) * t),
+                255,
+            )
+    return out
+
+
+def ios_icon(glyph):
+    """The 1024 px iOS app icon: a navy diagonal gradient, the four-ring
+    symbol in the blue-to-cyan brand gradient in its middle. iOS rounds
+    the corners and scales this to every device size."""
+    size = 1024
+    # The symbol's alpha, scaled to about 52% of the tile and centered.
+    art = glyph.crop(glyph.getchannel('A').getbbox())
+    share = 0.52
+    scale = size * share / max(art.size)
+    w, h = max(1, round(art.width * scale)), max(1, round(art.height * scale))
+    symbol_mask = Image.new('L', (size, size), 0)
+    symbol_mask.paste(
+        art.getchannel('A').resize((w, h), Image.LANCZOS),
+        ((size - w) // 2, (size - h) // 2),
+    )
+    face = _diag_gradient(size, INK_DEEP, INK_HIGH)
+    grad = _diag_gradient(size, BLUE, CYAN)
+    face.paste(grad, (0, 0), symbol_mask)
+    return face
+
+
+IOS_CONTENTS = """{
+  "images" : [
+    {
+      "idiom" : "universal",
+      "platform" : "ios",
+      "size" : "1024x1024"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
+"""
+
+
+def ios(glyph):
+    """The iOS app icon catalog: one 1024 px PNG (Xcode scales it to every
+    device size) and its Contents.json, under Runner/Assets.xcassets."""
+    folder = os.path.join(APP, 'ios', 'Runner', 'Assets.xcassets', 'AppIcon.appiconset')
+    os.makedirs(folder, exist_ok=True)
+    ios_icon(glyph).save(os.path.join(folder, 'AppIcon-1024.png'), optimize=True)
+    with open(os.path.join(folder, 'Contents.json'), 'w', newline='\n') as f:
+        f.write(IOS_CONTENTS)
+
+
 def app_logo(tile_art):
     art_layer(tile_art, 256, 1.0).save(os.path.join(APP, 'assets', 'logo.png'), optimize=True)
 
@@ -323,6 +404,7 @@ def main():
     android(glyph)
     tv_banner(glyph)
     macos(glyph)
+    ios(glyph)
     windows(square)
     core(square)
     app_logo(square)

@@ -11,6 +11,7 @@ import '../core/core_api.dart';
 import '../core/core_controller.dart';
 import '../core/models.dart';
 import '../l10n/app_localizations.dart';
+import 'dayan_icons.dart';
 import 'format.dart';
 import 'browser_signin.dart';
 import 'widgets.dart';
@@ -389,7 +390,9 @@ class _ServersPageState extends State<ServersPage> {
               onTap: () => _choose(''),
             ),
             _ChoiceRow(
-              leading: const _IconTile(icon: Icons.bolt_rounded),
+              leading: const _IconTile(
+                child: DayanIcon(DayanIcon.Kind.bolt, size: 20),
+              ),
               title: l.modeFastest,
               subtitle: l.modeFastestHint,
               selected: chosen == 'fastest',
@@ -763,9 +766,9 @@ class _RenderSlide extends RenderProxyBox {
 
 /// An icon in the size of a flag, for a choice that is not a country.
 class _IconTile extends StatelessWidget {
-  const _IconTile({required this.icon});
+  const _IconTile({required this.child});
 
-  final IconData icon;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -777,7 +780,8 @@ class _IconTile extends StatelessWidget {
         color: scheme.tertiaryContainer,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Icon(icon, size: 20, color: scheme.onTertiaryContainer),
+      alignment: Alignment.center,
+      child: child,
     );
   }
 }

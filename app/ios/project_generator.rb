@@ -16,6 +16,7 @@ project.main_group.new_file('Runner/AppDelegate.swift')
 project.main_group.new_file('Runner/Info.plist')
 project.main_group.new_file('Runner/Runner.entitlements')
 project.main_group.new_file('Runner/Base.lproj/LaunchScreen.storyboard')
+project.main_group.new_file('Runner/Assets.xcassets')
 project.main_group.new_file('Runner/GeneratedPluginRegistrant.swift')
 project.main_group.new_file('PacketTunnel/PacketTunnelProvider.swift')
 project.main_group.new_file('PacketTunnel/Info.plist')
@@ -29,6 +30,9 @@ registrant = runner.source_build_phase.add_file_reference(
 )
 launch_screen = runner.resources_build_phase.add_file_reference(
   project.main_group.find_subpath('Runner/Base.lproj/LaunchScreen.storyboard', true)
+)
+assets_catalog = runner.resources_build_phase.add_file_reference(
+  project.main_group.find_subpath('Runner/Assets.xcassets', true)
 )
 packet.source_build_phase.add_file_reference(
   project.main_group.find_subpath('PacketTunnel/PacketTunnelProvider.swift', true)

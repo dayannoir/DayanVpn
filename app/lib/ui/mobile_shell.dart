@@ -7,6 +7,7 @@ import '../core/android_core.dart';
 import '../core/core_controller.dart';
 import '../l10n/app_localizations.dart';
 import 'about_page.dart';
+import 'dayan_icons.dart';
 import 'format.dart';
 import 'announcement_panel.dart';
 import 'accounts_page.dart';
@@ -176,13 +177,13 @@ class _MobileShellState extends State<MobileShell> {
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: [
               NavigationDestination(
-                icon: const Icon(Icons.home_outlined),
-                selectedIcon: const Icon(Icons.home_rounded),
+                icon: const DayanIcon(DayanIcon.Kind.shield),
+                selectedIcon: const DayanIcon(DayanIcon.Kind.shieldCheck),
                 label: l.navHome,
               ),
               NavigationDestination(
-                icon: const Icon(Icons.settings_outlined),
-                selectedIcon: const Icon(Icons.settings_rounded),
+                icon: const DayanIcon(DayanIcon.Kind.settings),
+                selectedIcon: const DayanIcon(DayanIcon.Kind.settings),
                 label: l.navSettings,
               ),
             ],

@@ -17,6 +17,7 @@ import '../platform.dart';
 import 'browser_signin.dart';
 import 'bypass_apps_page.dart';
 import 'connection_mode.dart';
+import 'dayan_icons.dart';
 import 'format.dart';
 import 'port_dialog.dart';
 import 'widgets.dart';
@@ -1077,9 +1078,9 @@ class _HomePalette {
     connected: Midnight.connected,
     busy: Midnight.busy,
     error: Midnight.error,
-    second: Color(0xFF2EA8FF),
-    third: Color(0xFFB45CFF),
-    discOff: [Color(0xFF262E5A), Color(0xFF161C3C)],
+    second: Color(0xFF3D7BFF), // Dayan.blue500
+    third: Color(0xFF7C6CFF), // Dayan.violet500
+    discOff: [Color(0xFF1B2A4D), Color(0xFF121E3A)], // Dayan.ink700 / ink800
     discOffEdge: Color(0x1FFFFFFF),
   );
 
@@ -2161,8 +2162,8 @@ class _PowerOrb extends StatelessWidget {
                 child: InkWell(
                   autofocus: autofocus,
                   onTap: busy ? null : onPressed,
-                  child: Icon(
-                    Icons.power_settings_new_rounded,
+                  child: DayanIcon(
+                    on ? DayanIcon.Kind.shieldCheck : DayanIcon.Kind.shieldOff,
                     size: 58 * scale,
                     color: on ? Colors.white : (p.dark ? p.muted : p.idle),
                   ),
