@@ -197,7 +197,7 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 
 	session, err := dialWithTransportFallback(func() (proxySession, error) {
 		return factory(cfg.ProxyURL, cfg.Pass.RawToken)
-	}, transports)
+	}, transports.advance)
 	if err != nil {
 		return nil, err
 	}
@@ -509,7 +509,7 @@ func (c *Controller) Reconnect() error {
 	c.udp.reset()
 	session, err := dialWithTransportFallback(func() (proxySession, error) {
 		return c.sessionFactory(token)
-	}, c.transports)
+	}, c.transports.advance)
 	if err != nil {
 		return err
 	}

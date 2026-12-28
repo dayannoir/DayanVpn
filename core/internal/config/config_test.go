@@ -70,9 +70,10 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 // use HTTP/1.1.
 func TestLoadMigratesTransportAndVersion(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		body string
-		want string
+		name           string
+		body           string
+		want           string
+		omitSerialized bool
 	}{
 		{"old serialized HTTP/2", `{"version":2,"proxy":{"transport":"h2"}}`, "h2"},
 		{"old HTTP/3 choice", `{"version":2,"proxy":{"transport":"h3"}}`, "h3"},
@@ -80,7 +81,7 @@ func TestLoadMigratesTransportAndVersion(t *testing.T) {
 		{"old omitted transport", `{"version":2,"proxy":{}}`, "h2"},
 		{"old file without version or transport", `{"proxy":{}}`, "h2"},
 		{"current HTTP/2 choice", fmt.Sprintf(`{"version":%d,"proxy":{"transport":"h2"}}`, CurrentVersion), "h2"},
-		{"current omitted transport", fmt.Sprintf(`{"version":%d,"proxy":{}}`, CurrentVersion), "h1"},
+		{"current omitted transport", fmt.Sprintf(`{"version":%d,"proxy":{}}`, CurrentVersion), "h1", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), FileName)
@@ -102,7 +103,7 @@ func TestLoadMigratesTransportAndVersion(t *testing.T) {
 			if err := json.Unmarshal(data, &saved); err != nil {
 				t.Fatal(err)
 			}
-			if saved.Proxy.Transport != tc.want || saved.Version != CurrentVersion {
+			if saved.Version != CurrentVersion || (!tc.omitSerialized && saved.Proxy.Transport != tc.want) {
 				t.Fatalf("saved transport=%q version=%d, want %q and %d", saved.Proxy.Transport, saved.Version, tc.want, CurrentVersion)
 			}
 			// Check the serialized value too: preserving the decoded value is
@@ -113,7 +114,11 @@ func TestLoadMigratesTransportAndVersion(t *testing.T) {
 			if err := json.Unmarshal(data, &raw); err != nil {
 				t.Fatal(err)
 			}
-			if got := string(raw.Proxy["transport"]); got != fmt.Sprintf("%q", tc.want) {
+			got, present := raw.Proxy["transport"]
+			if tc.omitSerialized && present {
+				t.Fatalf("current omitted transport was serialized as %s", got)
+			}
+			if !tc.omitSerialized && string(got) != fmt.Sprintf("%q", tc.want) {
 				t.Fatalf("serialized transport=%s, want %q", got, tc.want)
 			}
 			again, created, err := Load(path)

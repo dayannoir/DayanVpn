@@ -93,20 +93,17 @@ func newTransportState(order []string) *transportState {
 	return &transportState{order: append([]string(nil), order...)}
 }
 
-// dialWithTransportFallback dials until one transport connects or the
-// transport policy rejects the next one. Startup, redials, and reconnects
-// must all use this path: a successful state transition alone does not prove
-// that a session or tunnel works.
-func dialWithTransportFallback(factory func() (proxySession, error), transports *transportState) (proxySession, error) {
-	if transports == nil {
-		transports = newTransportState(nil)
-	}
+// dialWithTransportFallback dials until one attempt connects or the supplied
+// policy rejects the next attempt. Startup and reconnect pass
+// transportState.advance; redial passes a failOver-based policy so its
+// existing strike counts and two-attempt limit are preserved.
+func dialWithTransportFallback(factory func() (proxySession, error), advance func(error) bool) (proxySession, error) {
 	for {
 		session, err := factory()
 		if err == nil {
 			return session, nil
 		}
-		if !transports.advance(err) {
+		if !advance(err) {
 			return nil, err
 		}
 	}

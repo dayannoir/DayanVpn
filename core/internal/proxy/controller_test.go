@@ -387,6 +387,9 @@ func TestRedialUsesTransportFallback(t *testing.T) {
 		server:     Candidate{Addr: "a.example:2499"},
 		transports: newTransportState(TransportOrder(TransportH1)),
 	}
+	// The first failure is the second consecutive strike, so failOver moves
+	// from H1 to H2 and permits the one additional redial.
+	controller.transports.strikes = transportStrikes - 1
 	var dials atomic.Int32
 	controller.sessionFactory = func(string) (proxySession, error) {
 		if dials.Add(1) == 1 {
@@ -418,7 +421,7 @@ func TestDialFallbackPreservesHTTP2FailurePolicy(t *testing.T) {
 	_, err := dialWithTransportFallback(func() (proxySession, error) {
 		dials.Add(1)
 		return nil, errors.New("dial timeout")
-	}, state)
+	}, state.advance)
 	if err == nil || dials.Load() != 1 || state.current() != TransportH2 {
 		t.Fatalf("generic H2 failure: err=%v dials=%d transport=%s", err, dials.Load(), state.current())
 	}
@@ -430,7 +433,7 @@ func TestDialFallbackPreservesHTTP2FailurePolicy(t *testing.T) {
 			return nil, errProxyHTTP2Unavailable
 		}
 		return &fakeProxySession{}, nil
-	}, state)
+	}, state.advance)
 	if err != nil {
 		t.Fatalf("HTTP/2 negotiation fallback: %v", err)
 	}

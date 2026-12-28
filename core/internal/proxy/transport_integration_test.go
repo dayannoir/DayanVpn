@@ -3,6 +3,7 @@ package proxy
 import (
 	"bufio"
 	"crypto/tls"
+	"errors"
 	"crypto/x509"
 	"io"
 	"net"
@@ -91,6 +92,23 @@ func (f *controllerTransportFixture) serveConn(raw net.Conn) {
 	f.mu.Lock()
 	config := f.config.Clone()
 	config.NextProtos = append([]string(nil), f.protos...)
+	// Do not rely on Go's TLS server to reject a non-mutual ALPN offer:
+	// some versions continue with an empty negotiated protocol. The H1-only
+	// startup test must exercise a real negotiation failure, not a silent H1
+	// connection to an H2-only fixture.
+	config.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if len(hello.SupportedProtos) > 0 && len(config.NextProtos) > 0 {
+			for _, offered := range hello.SupportedProtos {
+				for _, supported := range config.NextProtos {
+					if offered == supported {
+						return config, nil
+					}
+				}
+			}
+			return nil, errors.New("no mutual ALPN protocol")
+		}
+		return config, nil
+	}
 	f.mu.Unlock()
 	server := tls.Server(raw, config)
 	if err := server.Handshake(); err != nil {
@@ -158,15 +176,26 @@ func checkControllerTransportTunnel(t *testing.T, controller *Controller) {
 		t.Fatalf("OpenTunnel through %s: %v", controller.Transport(), err)
 	}
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
+	// H2 CONNECT streams intentionally do not support net.Conn deadlines;
+	// H1 streams do. Use a bounded read for both instead of requiring H1's
+	// deadline API on an H2 stream.
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	if _, err := io.WriteString(conn, "ping"); err != nil {
 		t.Fatal(err)
 	}
 	buf := make([]byte, 4)
-	if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "ping" {
-		t.Fatalf("echo through %s = %q, %v", controller.Transport(), buf, err)
+	readDone := make(chan error, 1)
+	go func() {
+		_, err := io.ReadFull(conn, buf)
+		readDone <- err
+	}()
+	select {
+	case err := <-readDone:
+		if err != nil || string(buf) != "ping" {
+			t.Fatalf("echo through %s = %q, %v", controller.Transport(), buf, err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("echo through %s timed out", controller.Transport())
 	}
 }
 
