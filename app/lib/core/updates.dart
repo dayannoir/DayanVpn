@@ -202,8 +202,16 @@ abstract final class Updates {
     CoreController core,
     AppSettings settings, {
     List<String> args = const [],
+    @visibleForTesting bool allowUnconfigured = false,
   }) {
-    if ((githubRepo.isEmpty && updateServer.isEmpty && updateManifestUrl.isEmpty && updateManifestMirror.isEmpty) || _timer != null) return;
+    final configured =
+        githubRepo.isNotEmpty ||
+        updateServer.isNotEmpty ||
+        updateManifestUrl.isNotEmpty ||
+        updateManifestMirror.isNotEmpty;
+    // Tests can exercise the controller with a synthetic release even when
+    // this fork has no update endpoint. Production callers leave this false.
+    if ((!allowUnconfigured && !configured) || _timer != null) return;
     _core = core;
     _settings = settings;
     announcements.value = AnnouncementStore(settings, version: appVersion);

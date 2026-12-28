@@ -3554,7 +3554,8 @@ void main() {
     await tester.tap(find.text('About'));
     await tester.pumpAndSettle();
     expect(find.text('9.9'), findsOneWidget);
-    expect(find.text('Check for updates'), findsWidgets);
+    // This fork deliberately ships without a DayanVPN update endpoint.
+    expect(find.text('Check for updates'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     core.dispose();
@@ -4147,7 +4148,12 @@ void main() {
         pollInterval: const Duration(hours: 1),
       );
       final settings = AppSettings()..updateVersion = known;
-      Updates.start(core, settings, args: args);
+      Updates.start(
+        core,
+        settings,
+        args: args,
+        allowUnconfigured: true,
+      );
       Updates.available.value = found;
       await tester.pumpWidget(VpnApp(core: core, settings: settings));
       core.start();

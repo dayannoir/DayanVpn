@@ -39,7 +39,9 @@ void main() {
     final s = await AppSettings.load(dir.path);
     expect(s.language, '');
     expect(s.locale, isNull);
-    expect(s.themeMode, ThemeMode.system);
+    // The fork starts in its dark brand theme. An existing settings file
+    // with an unknown theme still falls back to system, as tested below.
+    expect(s.themeMode, ThemeMode.dark);
     expect(s.closeAction, CloseAction.ask);
     expect(s.signInMethod, SignInMethod.api);
     expect(s.firstRun, isTrue);
