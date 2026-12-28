@@ -50,7 +50,7 @@ flutter pub get
 flutter run -d windows
 ```
 
-The full app also needs the Go core executable beside it at `core\arman-vpn-core.exe`; TUN mode additionally needs `core\arman-vpn-tun.exe`. Those core helper filenames remain internal compatibility names in this fork.
+The full app also needs the Go core executable beside it at `core\dayan-vpn-core.exe`; TUN mode additionally needs `core\dayan-vpn-tun.exe`.
 
 ### Build the full Windows distribution
 

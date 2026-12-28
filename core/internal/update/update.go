@@ -102,7 +102,7 @@ var windowsPackage = appPackage{
 	name:   func(v string) string { return "DayanVPN-" + v + "-Windows-x64.zip" },
 	file:   "DayanVPN-Windows-x64.zip",
 	app:    "DayanVPN.exe",
-	core:   "core/arman-vpn-core.exe",
+	core:   "core/dayan-vpn-core.exe",
 	unpack: unzip,
 }
 

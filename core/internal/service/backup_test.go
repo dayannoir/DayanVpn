@@ -65,7 +65,7 @@ func TestBackupLeavesOutLargeAndRunFiles(t *testing.T) {
 	dir := d.paths.Dir
 	writeBackupTestFile(t, filepath.Join(dir, "config.json"), "{}")
 	writeBackupTestFile(t, filepath.Join(dir, "app-settings.json"), "{}")
-	writeBackupTestFile(t, filepath.Join(dir, "logs", "arman-vpn-2026-11-06.log"), "log")
+	writeBackupTestFile(t, filepath.Join(dir, "logs", "dayanvpn-2026-11-06.log"), "log")
 	writeBackupTestFile(t, filepath.Join(dir, "routing", "geosite.dat"), "lists")
 	writeBackupTestFile(t, filepath.Join(dir, "update", "DayanVPN.zip"), "update")
 	writeBackupTestFile(t, filepath.Join(dir, localTokenName), "token")

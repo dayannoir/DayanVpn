@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Linux desktop app with its core, for this machine's processor
 # (amd64 or arm64), into dist/DayanVPN-<version>-Linux-<arch>.tar.gz: a
-# dayanvpn folder with dayanvpn (the Flutter app), core/arman-vpn-core
-# (the Go core, which the app starts with -app), core/arman-vpn-tun (the
+# dayanvpn folder with dayanvpn (the Flutter app), core/dayan-vpn-core
+# (the Go core, which the app starts with -app), core/dayan-vpn-tun (the
 # TUN mode's service, which the app installs as a systemd service the first
 # time the mode is chosen), and Flutter's lib/ and data/. "install.sh
 # desktop" installs it for the current user. The version is
@@ -12,13 +12,13 @@
 # (DAYANVPN_SIGNING_KEY, CI's secret, or the file named by
 # DAYANVPN_SIGNING_KEY_FILE), the core installs only releases whose
 # SHA256SUMS.txt is signed with it, an installed TUN service accepts updates
-# signed with it, and core/arman-vpn-tun.sig is written beside it. Without
+# signed with it, and core/dayan-vpn-tun.sig is written beside it. Without
 # one the app's updates are downloaded by hand, and the TUN service takes no
 # updates: a newer one is installed again, with the administrator prompt.
 #
 # Needs Flutter, GTK 3 headers, clang, cmake, ninja, and pkg-config
 # (Ubuntu: clang cmake ninja-build pkg-config libgtk-3-dev), and Go (for
-# the TUN service, and for the core unless CORE names an arman-vpn-core
+# the TUN service, and for the core unless CORE names an dayan-vpn-core
 # built for this processor).
 set -euo pipefail
 
@@ -67,14 +67,14 @@ app="$stage/dayanvpn"
 cp -r "$root/app/build/linux/$flutter_arch/release/bundle" "$app"
 mkdir -p "$app/core"
 if [ -n "${CORE:-}" ]; then
-  install -D -m 0755 "$CORE" "$app/core/arman-vpn-core"
+  install -D -m 0755 "$CORE" "$app/core/dayan-vpn-core"
 else
   (cd "$root/core" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
-    $core_tags -ldflags "$core_goflags" -o "$app/core/arman-vpn-core" ./cmd/arman-vpn-core)
+    $core_tags -ldflags "$core_goflags" -o "$app/core/dayan-vpn-core" ./cmd/dayan-vpn-core)
 fi
 (cd "$root/core" && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -tags with_gvisor -trimpath \
-  -ldflags "$goflags" -o "$app/core/arman-vpn-tun" ./cmd/arman-vpn-tun)
-[ -z "$public" ] || (cd "$root/core" && go run ./tools/sign "$app/core/arman-vpn-tun")
+  -ldflags "$goflags" -o "$app/core/dayan-vpn-tun" ./cmd/dayan-vpn-tun)
+[ -z "$public" ] || (cd "$root/core" && go run ./tools/sign "$app/core/dayan-vpn-tun")
 # The WARP engine (core/internal/warp), when this checkout has it:
 # third_party/aether/linux-<arch>/aether, which CI puts there
 # (.github/actions/warp-engine). Without it the build has no WARP.
@@ -89,7 +89,7 @@ install -m 0644 "$root/LICENSE" "$app/LICENSE"
 # of those versions checks for and starts; the app removes them
 # (core/internal/update/legacy_linux.go).
 ln -s dayanvpn "$app/firefox-vpn"
-ln -s arman-vpn-core "$app/core/firefox-vpn-core"
+ln -s dayan-vpn-core "$app/core/firefox-vpn-core"
 
 mkdir -p "$root/dist"
 out="$root/dist/DayanVPN-$version-Linux-$arch.tar.gz"

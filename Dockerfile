@@ -4,7 +4,7 @@
 
 ARG GO_VERSION=1.27.2
 # build compiles the core from these sources. prebuilt takes a core built
-# outside, from docker-prebuilt/linux-<arch>/arman-vpn-core: the release
+# outside, from docker-prebuilt/linux-<arch>/dayan-vpn-core: the release
 # workflow does that when it builds with its optional build profile, the
 # same core the Linux release packages carry.
 ARG CORE=build
@@ -48,11 +48,11 @@ RUN set -eu \
     && export CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="$goarch" \
     && if [ -n "$goarm" ]; then export GOARM="$goarm"; fi \
     && flags="-s -w -X github.com/dayanvpn/dayanvpn/core/internal/version.Current=${version}" \
-    && go build -trimpath -ldflags "$flags" -o /out/arman-vpn-core ./cmd/arman-vpn-core
+    && go build -trimpath -ldflags "$flags" -o /out/dayan-vpn-core ./cmd/dayan-vpn-core
 
 FROM scratch AS prebuilt
 ARG TARGETARCH
-COPY docker-prebuilt/linux-${TARGETARCH}/arman-vpn-core /out/arman-vpn-core
+COPY docker-prebuilt/linux-${TARGETARCH}/dayan-vpn-core /out/dayan-vpn-core
 
 FROM ${CORE} AS core
 
@@ -64,14 +64,14 @@ ARG SOURCE=https://github.com/armanlife/arman-vpn-client
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /var/lib/arman-vpn
+    && mkdir -p /var/lib/dayanvpn
 
-COPY --from=core /out/arman-vpn-core /usr/local/bin/arman-vpn-core
+COPY --from=core /out/dayan-vpn-core /usr/local/bin/dayan-vpn-core
 COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint
-COPY LICENSE /usr/local/share/arman-vpn/LICENSE
-RUN chmod 755 /usr/local/bin/arman-vpn-core /usr/local/bin/docker-entrypoint
+COPY LICENSE /usr/local/share/dayanvpn/LICENSE
+RUN chmod 755 /usr/local/bin/dayan-vpn-core /usr/local/bin/docker-entrypoint
 
-VOLUME ["/var/lib/arman-vpn"]
+VOLUME ["/var/lib/dayanvpn"]
 EXPOSE 10820/tcp 10810/tcp 10810/udp
 
 LABEL org.opencontainers.image.title="DayanVPN" \

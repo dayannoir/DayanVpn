@@ -119,17 +119,17 @@ void main() {
     expect(archiveKey('linux', arm, packaging: ''), 'arm64');
     const env = {
       'APPIMAGE': '/home/u/Apps/DayanVPN-Linux-x86_64.AppImage',
-      'APPDIR': '/tmp/.mount_ArmanAb12',
+      'APPDIR': '/tmp/.mount_DayanAb12',
     };
     expect(
-      appImageOf(env, '/tmp/.mount_ArmanAb12/arman-vpn/arman-vpn'),
+      appImageOf(env, '/tmp/.mount_DayanAb12/dayanvpn/dayanvpn'),
       '/home/u/Apps/DayanVPN-Linux-x86_64.AppImage',
     );
     // Started from elsewhere with the variables set (by an AppImage that
     // started it): not running from it.
-    expect(appImageOf(env, '/home/u/.local/share/arman-vpn/app'), isNull);
-    expect(appImageOf(env, '/tmp/.mount_ArmanAb12x/arman-vpn'), isNull);
-    expect(appImageOf(const {}, '/tmp/.mount_ArmanAb12/arman-vpn'), isNull);
+    expect(appImageOf(env, '/home/u/.local/share/dayanvpn/app'), isNull);
+    expect(appImageOf(env, '/tmp/.mount_DayanAb12x/dayanvpn'), isNull);
+    expect(appImageOf(const {}, '/tmp/.mount_DayanAb12/dayanvpn'), isNull);
   });
 
   test('a copy a .deb or .rpm installed takes the same kind', () {

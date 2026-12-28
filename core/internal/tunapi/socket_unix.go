@@ -18,7 +18,7 @@ import (
 // core.
 const (
 	ServiceName = "dayanvpn-tun"
-	ExeName     = "arman-vpn-tun"
+	ExeName     = "dayan-vpn-tun"
 )
 
 // ErrNoService means no service answers: it is not installed, or it is

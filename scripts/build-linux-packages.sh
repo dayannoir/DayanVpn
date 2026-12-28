@@ -75,7 +75,7 @@ case "$1" in
   *) exit 0 ;;
 esac
 # The TUN service the app installed goes with it.
-tun=/opt/dayanvpn-tun/arman-vpn-tun
+tun=/opt/dayanvpn-tun/dayan-vpn-tun
 if [ -x "$tun" ]; then
   "$tun" uninstall >/dev/null 2>&1 || true
 fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the macOS app with its core into dist/DayanVPN-<version>-macOS.dmg:
-# "DayanVPN.app" (Apple silicon and Intel), with arman-vpn-core (the Go
-# core, which the app starts with -app) and arman-vpn-tun (the TUN mode's
+# "DayanVPN.app" (Apple silicon and Intel), with dayan-vpn-core (the Go
+# core, which the app starts with -app) and dayan-vpn-tun (the TUN mode's
 # service, which the app installs as a launchd daemon the first time the
 # mode is chosen) beside the app's executable in Contents/MacOS, and a link
 # to Applications to drag it to. The same app goes alone into
@@ -13,7 +13,7 @@
 # (DAYANVPN_SIGNING_KEY, CI's secret, or the file named by
 # DAYANVPN_SIGNING_KEY_FILE), the core installs only releases whose
 # SHA256SUMS.txt is signed with it, an installed TUN service accepts updates
-# signed with it, and Contents/Resources/arman-vpn-tun.sig holds the
+# signed with it, and Contents/Resources/dayan-vpn-tun.sig holds the
 # bundled one's. Without one the app's updates are downloaded by hand, and
 # the TUN service takes no updates: a newer one is installed again, with the
 # administrator prompt.
@@ -64,12 +64,12 @@ cp -R "$root/app/build/macos/Build/Products/Release/DayanVPN.app" "$app"
 # The core and the TUN service for both processors, one file each.
 for arch in arm64 amd64; do
   (cd "$root/core" && CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath \
-    $core_tags -ldflags "$core_goflags" -o "$stage/core-$arch" ./cmd/arman-vpn-core)
+    $core_tags -ldflags "$core_goflags" -o "$stage/core-$arch" ./cmd/dayan-vpn-core)
   (cd "$root/core" && CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -tags with_gvisor -trimpath \
-    -ldflags "$goflags" -o "$stage/tun-$arch" ./cmd/arman-vpn-tun)
+    -ldflags "$goflags" -o "$stage/tun-$arch" ./cmd/dayan-vpn-tun)
 done
-core="$app/Contents/MacOS/arman-vpn-core"
-tun="$app/Contents/MacOS/arman-vpn-tun"
+core="$app/Contents/MacOS/dayan-vpn-core"
+tun="$app/Contents/MacOS/dayan-vpn-tun"
 lipo -create -output "$core" "$stage/core-arm64" "$stage/core-amd64"
 lipo -create -output "$tun" "$stage/tun-arm64" "$stage/tun-amd64"
 
@@ -89,7 +89,7 @@ fi
 # of those versions checks for (core/internal/update/legacy_darwin.go); they
 # stay, as the bundle is sealed.
 ln -s "DayanVPN" "$app/Contents/MacOS/Firefox VPN"
-ln -s arman-vpn-core "$app/Contents/MacOS/firefox-vpn-core"
+ln -s dayan-vpn-core "$app/Contents/MacOS/firefox-vpn-core"
 
 # The programs inside the bundle change it: sign them, then the whole app.
 codesign --force --sign - "$core"
@@ -101,10 +101,10 @@ codesign --force --deep --sign - "$app"
 # is then sealed again without --deep, which leaves the executable as it is.
 if [ -n "$public" ]; then
   (cd "$root/core" && go run ./tools/sign "$tun")
-  mv "$tun.sig" "$app/Contents/Resources/arman-vpn-tun.sig"
+  mv "$tun.sig" "$app/Contents/Resources/dayan-vpn-tun.sig"
   signed="$(shasum -a 256 "$tun")"
   codesign --force --sign - "$app"
-  [ "$(shasum -a 256 "$tun")" = "$signed" ] || { echo "sealing the app changed arman-vpn-tun" >&2; exit 1; }
+  [ "$(shasum -a 256 "$tun")" = "$signed" ] || { echo "sealing the app changed dayan-vpn-tun" >&2; exit 1; }
 fi
 codesign --verify --deep --strict "$app"
 

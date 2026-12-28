@@ -20,7 +20,7 @@ var linuxPackage = appPackage{
 	name:   func(v string) string { return "DayanVPN-" + v + "-Linux-" + runtime.GOARCH + ".tar.gz" },
 	file:   "DayanVPN-Linux-" + runtime.GOARCH + ".tar.gz",
 	app:    "dayanvpn",
-	core:   "core/arman-vpn-core",
+	core:   "core/dayan-vpn-core",
 	unpack: untar,
 }
 
@@ -31,7 +31,7 @@ var macPackage = appPackage{
 	name:   func(v string) string { return "DayanVPN-" + v + "-macOS.tar.gz" },
 	file:   "DayanVPN-macOS.tar.gz",
 	app:    "Contents/MacOS/DayanVPN",
-	core:   "Contents/MacOS/arman-vpn-core",
+	core:   "Contents/MacOS/dayan-vpn-core",
 	unpack: untar,
 }
 

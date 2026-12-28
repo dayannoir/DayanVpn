@@ -41,7 +41,7 @@ done
 
 # The app's LaunchAgent, as the app writes it for starting at sign-in
 # (app/macos/Runner/MainFlutterWindow.swift).
-label=com.arman.firefoxvpn
+label=com.dayanvpn.client
 agent="$HOME/Library/LaunchAgents/$label.plist"
 
 server_pid=""
@@ -88,7 +88,7 @@ git -C "$root" worktree add --quiet "$work/src-old" "v$old_version"
 for v in "$version" "$next"; do
   (cd "$root/core" && CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath \
     -ldflags "-s -w -X $module/internal/version.Current=$v -X $module/internal/signing.Key=$public" \
-    -o "$work/core-$v" ./cmd/arman-vpn-core)
+    -o "$work/core-$v" ./cmd/dayan-vpn-core)
 done
 
 # The old app as its release has it, with its core trusting the test key,
@@ -110,8 +110,8 @@ mv "$work/old/Firefox VPN.app" "$old_app"
 bundle() {
   mkdir -p "$1"
   tar -xzf "$root/dist/DayanVPN-$version-macOS.tar.gz" -C "$1"
-  cp "$work/core-$2" "$1/DayanVPN.app/Contents/MacOS/arman-vpn-core"
-  codesign --force --sign - "$1/DayanVPN.app/Contents/MacOS/arman-vpn-core"
+  cp "$work/core-$2" "$1/DayanVPN.app/Contents/MacOS/dayan-vpn-core"
+  codesign --force --sign - "$1/DayanVPN.app/Contents/MacOS/dayan-vpn-core"
   codesign --force --sign - "$1/DayanVPN.app"
   codesign --verify --deep --strict "$1/DayanVPN.app"
 }
@@ -199,7 +199,7 @@ hop "$old_version" "$version" "$old_app/Contents/MacOS/Firefox VPN"
 wait_for "the new version's start" 60 pgrep -f "^$old_app/Contents/MacOS/DayanVPN --autostart"
 wait_for "the data folder's new name" 60 test -d "$data"
 [ ! -e "$old_data" ] || { echo "the old data folder is still there" >&2; exit 1; }
-got="$("$old_app/Contents/MacOS/arman-vpn-core" -version)"
+got="$("$old_app/Contents/MacOS/dayan-vpn-core" -version)"
 [ "$got" = "$version" ] || { echo "the app's core is $got, not $version" >&2; exit 1; }
 codesign --verify --deep --strict "$old_app"
 
@@ -210,7 +210,7 @@ offer "$next"
 hop "$version" "$next" "$old_app/Contents/MacOS/DayanVPN"
 wait_for "the bundle's new name" 60 test -d "$app"
 [ ! -e "$old_app" ] || { echo "$old_app is still there" >&2; exit 1; }
-got="$("$app/Contents/MacOS/arman-vpn-core" -version)"
+got="$("$app/Contents/MacOS/dayan-vpn-core" -version)"
 [ "$got" = "$next" ] || { echo "the app's core is $got, not $next" >&2; exit 1; }
 # Started again as it was: in the menu bar.
 wait_for "the newest version's start" 60 pgrep -fl "^$app/Contents/MacOS/DayanVPN --autostart"

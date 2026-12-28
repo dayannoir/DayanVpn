@@ -18,7 +18,7 @@ func TestMigrateRenamesSetupsEntryAndRemovesThePlaceholder(t *testing.T) {
 	random := make([]byte, 6)
 	rand.Read(random)
 	old := uninstallKey
-	uninstallKey = `Software\ArmanVPNUpdateTest-` + hex.EncodeToString(random)
+	uninstallKey = `Software\DayanVPNUpdateTest-` + hex.EncodeToString(random)
 	t.Cleanup(func() {
 		registry.DeleteKey(registry.CURRENT_USER, uninstallKey)
 		uninstallKey = old

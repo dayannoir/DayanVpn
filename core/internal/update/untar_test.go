@@ -70,7 +70,7 @@ func writeTar(t *testing.T, files ...tarFile) string {
 	return file
 }
 
-// The release's archive: one arman-vpn folder, whose contents go into
+// The release's archive: one dayanvpn folder, whose contents go into
 // the folder, executables staying executable. GNU tar's "./" entry first
 // changes nothing.
 func TestUntarUnpacksTheAppFolder(t *testing.T) {
@@ -79,17 +79,17 @@ func TestUntarUnpacksTheAppFolder(t *testing.T) {
 		tarFolder("dayanvpn/"),
 		tarExe("dayanvpn/dayanvpn", "app"),
 		tarRegular("dayanvpn/lib/libapp.so", "lib"),
-		tarExe("dayanvpn/core/arman-vpn-core", "core"),
+		tarExe("dayanvpn/core/dayan-vpn-core", "core"),
 	)
 	out := filepath.Join(t.TempDir(), "out")
 	if err := untar(file, out); err != nil {
 		t.Fatal(err)
 	}
-	if read(t, filepath.Join(out, "arman-vpn")) != "app" || read(t, filepath.Join(out, "core", "arman-vpn-core")) != "core" || read(t, filepath.Join(out, "lib", "libapp.so")) != "lib" {
+	if read(t, filepath.Join(out, "dayanvpn")) != "app" || read(t, filepath.Join(out, "core", "dayan-vpn-core")) != "core" || read(t, filepath.Join(out, "lib", "libapp.so")) != "lib" {
 		t.Fatal("wrong layout")
 	}
 	if runtime.GOOS != "windows" {
-		info, _ := os.Stat(filepath.Join(out, "arman-vpn"))
+		info, _ := os.Stat(filepath.Join(out, "dayanvpn"))
 		lib, _ := os.Stat(filepath.Join(out, "lib", "libapp.so"))
 		if info.Mode().Perm()&0o111 == 0 || lib.Mode().Perm()&0o111 != 0 {
 			t.Fatalf("modes %v %v", info.Mode(), lib.Mode())
@@ -158,8 +158,8 @@ func TestALinuxReleaseInstalls(t *testing.T) {
 	r := newRelease(t, "1.2.3")
 	r.files[PackageFile()] = appTar(t,
 		tarExe("dayanvpn/dayanvpn", "app 1.2.3"),
-		tarExe("dayanvpn/core/arman-vpn-core", "core 1.2.3"),
-		tarExe("dayanvpn/core/arman-vpn-tun", "tun 1.2.3"),
+		tarExe("dayanvpn/core/dayan-vpn-core", "core 1.2.3"),
+		tarExe("dayanvpn/core/dayan-vpn-tun", "tun 1.2.3"),
 	)
 	r.sign()
 	r.serve(t)
@@ -169,7 +169,7 @@ func TestALinuxReleaseInstalls(t *testing.T) {
 	appDir, dataDir := appFolder(t, "1.0.0", false)
 	write(t, filepath.Join(appDir, "dayanvpn"), "app 1.0.0")
 	p := installed(t, appDir, dataDir)
-	if read(t, filepath.Join(p.Package, "core", "arman-vpn-core")) != "core 1.2.3" || read(t, filepath.Join(p.Package, "dayanvpn")) != "app 1.2.3" {
+	if read(t, filepath.Join(p.Package, "core", "dayan-vpn-core")) != "core 1.2.3" || read(t, filepath.Join(p.Package, "dayanvpn")) != "app 1.2.3" {
 		t.Fatalf("unpacked into %s", p.Package)
 	}
 }
@@ -182,8 +182,8 @@ func TestAMacReleaseInstalls(t *testing.T) {
 	files := []tarFile{
 		tarRegular("DayanVPN.app/Contents/Info.plist", "plist 1.2.3"),
 		tarExe("DayanVPN.app/Contents/MacOS/DayanVPN", "app 1.2.3"),
-		tarExe("DayanVPN.app/Contents/MacOS/arman-vpn-core", "core 1.2.3"),
-		tarExe("DayanVPN.app/Contents/MacOS/arman-vpn-tun", "tun 1.2.3"),
+		tarExe("DayanVPN.app/Contents/MacOS/dayan-vpn-core", "core 1.2.3"),
+		tarExe("DayanVPN.app/Contents/MacOS/dayan-vpn-tun", "tun 1.2.3"),
 	}
 	if runtime.GOOS != "windows" {
 		files = append(files, tarSymlink("DayanVPN.app/Contents/Frameworks/App.framework/App", "Versions/Current/App"))
@@ -197,7 +197,7 @@ func TestAMacReleaseInstalls(t *testing.T) {
 	appDir, dataDir := appFolder(t, "1.0.0", false)
 	p := installed(t, appDir, dataDir)
 	contents := filepath.Join(p.Package, "Contents")
-	if read(t, filepath.Join(contents, "MacOS", "arman-vpn-core")) != "core 1.2.3" || read(t, filepath.Join(contents, "MacOS", "DayanVPN")) != "app 1.2.3" {
+	if read(t, filepath.Join(contents, "MacOS", "dayan-vpn-core")) != "core 1.2.3" || read(t, filepath.Join(contents, "MacOS", "DayanVPN")) != "app 1.2.3" {
 		t.Fatalf("unpacked into %s", p.Package)
 	}
 	if entries, _ := os.ReadDir(p.Package); len(entries) != 1 {
@@ -213,9 +213,9 @@ func TestAppDirIsTheFolderThatHoldsTheCore(t *testing.T) {
 		pkg       appPackage
 		exe, want string
 	}{
-		{windowsPackage, "/Users/a/DayanVPN/core/arman-vpn-core.exe", "/Users/a/DayanVPN"},
-		{linuxPackage, "/home/a/.local/opt/dayanvpn/core/arman-vpn-core", "/home/a/.local/opt/dayanvpn"},
-		{macPackage, "/Applications/DayanVPN.app/Contents/MacOS/arman-vpn-core", "/Applications/DayanVPN.app"},
+		{windowsPackage, "/Users/a/DayanVPN/core/dayan-vpn-core.exe", "/Users/a/DayanVPN"},
+		{linuxPackage, "/home/a/.local/opt/dayanvpn/core/dayan-vpn-core", "/home/a/.local/opt/dayanvpn"},
+		{macPackage, "/Applications/DayanVPN.app/Contents/MacOS/dayan-vpn-core", "/Applications/DayanVPN.app"},
 	} {
 		thePackage = c.pkg
 		if got := AppDir(filepath.FromSlash(c.exe)); got != filepath.FromSlash(c.want) {

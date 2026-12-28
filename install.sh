@@ -67,9 +67,9 @@ MAC_AGENT="$HOME/Library/LaunchAgents/com.dayanvpn.client.plist"
 MAC_DATA="$HOME/Library/Application Support/DayanVPN"
 
 # The TUN mode's service, which the app installs for the whole computer the
-# first time the mode is chosen (core/cmd/arman-vpn-tun).
-TUN_LINUX="/opt/dayanvpn-tun/arman-vpn-tun"
-TUN_MAC="/Library/Application Support/DayanVPN TUN/arman-vpn-tun"
+# first time the mode is chosen (core/cmd/dayan-vpn-tun).
+TUN_LINUX="/opt/dayanvpn-tun/dayan-vpn-tun"
+TUN_MAC="/Library/Application Support/DayanVPN TUN/dayan-vpn-tun"
 
 # The same before 1.0.9 (LEGACY_NAME): an install or an update moves them
 # to the new names, a removal removes them.
@@ -81,8 +81,8 @@ LEGACY_AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/arman-vpn.desktop"
 LEGACY_APP_DATA="$DATA_HOME/arman-vpn"
 LEGACY_MAC_APP="Arman VPN.app"
 LEGACY_MAC_DATA="$HOME/Library/Application Support/Arman VPN"
-LEGACY_TUN_LINUX="/opt/arman-vpn-tun/arman-vpn-tun"
-LEGACY_TUN_MAC="/Library/Application Support/Arman VPN TUN/arman-vpn-tun"
+LEGACY_TUN_LINUX="/opt/dayanvpn-tun/arman-vpn-tun"
+LEGACY_TUN_MAC="/Library/Application Support/DayanVPN TUN/arman-vpn-tun"
 
 # Colors and symbols when the output is a terminal (and NO_COLOR is not
 # set); plain text otherwise, for logs and automation.
@@ -344,15 +344,15 @@ install_server() {
   fi
   local name dir
   # The archive's new name; the folder inside keeps the old one for now.
-  name="arman-vpn-core-linux-$(arch)"
+  name="dayan-vpn-core-linux-$(arch)"
   dir="$tmp/$name"
-  download "arman-vpn-core-linux-$(arch).tar.gz"
-  tar -xzf "$tmp/arman-vpn-core-linux-$(arch).tar.gz" -C "$tmp"
-  [ -f "$dir/arman-vpn-core" ] && [ -f "$dir/install-systemd.sh" ] || die "not an arman-vpn-core archive"
+  download "dayan-vpn-core-linux-$(arch).tar.gz"
+  tar -xzf "$tmp/dayan-vpn-core-linux-$(arch).tar.gz" -C "$tmp"
+  [ -f "$dir/dayan-vpn-core" ] && [ -f "$dir/install-systemd.sh" ] || die "not an dayan-vpn-core archive"
 
   step "Installing the service"
   # Its own lines only when it fails.
-  if ! $SUDO env ${SERVICE_ENV[@]+"${SERVICE_ENV[@]}"} SELF=dayanvpn BINARY="$dir/arman-vpn-core" \
+  if ! $SUDO env ${SERVICE_ENV[@]+"${SERVICE_ENV[@]}"} SELF=dayanvpn BINARY="$dir/dayan-vpn-core" \
     bash "$dir/install-systemd.sh" install >"$tmp/service.log" 2>&1; then
     cat "$tmp/service.log" >&2
     die "installing the service failed"
@@ -448,7 +448,7 @@ menu_line() { printf '  %s%-33s%s %s\n' "$CYAN" "$1" "$OFF" "$2"; }
 # or when either fails, the install goes on: the tray library is named,
 # and the app asks for the service the first time TUN mode is chosen.
 linux_system_parts() {
-  local pkg="" install="" tun="$APP_DIR/core/arman-vpn-tun" want_tun=0
+  local pkg="" install="" tun="$APP_DIR/core/dayan-vpn-tun" want_tun=0
   if ! { ldconfig -p 2>/dev/null | grep -qE 'lib(ayatana-)?appindicator3\.so'; }; then
     if command -v apt-get >/dev/null 2>&1; then
       install="apt-get install -y" pkg=libayatana-appindicator3-1
@@ -504,8 +504,8 @@ install_linux_app() {
   download "$file"
   tar -xzf "$tmp/$file" -C "$tmp"
   [ -f "$tmp/dayanvpn/dayanvpn" ] || die "not a DayanVPN archive"
-  chmod 0755 "$tmp/dayanvpn/dayanvpn" "$tmp/dayanvpn/core/arman-vpn-core"
-  if [ -f "$tmp/dayanvpn/core/arman-vpn-tun" ]; then chmod 0755 "$tmp/dayanvpn/core/arman-vpn-tun"; fi
+  chmod 0755 "$tmp/dayanvpn/dayanvpn" "$tmp/dayanvpn/core/dayan-vpn-core"
+  if [ -f "$tmp/dayanvpn/core/dayan-vpn-tun" ]; then chmod 0755 "$tmp/dayanvpn/core/dayan-vpn-tun"; fi
 
   # A running copy keeps its open files; the new one replaces the folder.
   mkdir -p "$(dirname "$APP_DIR")"

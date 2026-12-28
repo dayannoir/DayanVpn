@@ -6,4 +6,4 @@ DayanVPN is an independently branded, modified fork of [Arman VPN](https://githu
 - Original project license: **GNU GPL-3.0**; the upstream `LICENSE` file and copyright notices are retained.
 - DayanVPN is not an official Mozilla, Firefox, or Cloudflare product and is not endorsed by those organizations.
 - Fork changes include the DayanVPN brand, logo and platform icons, Flutter package identity, Android/macOS/Linux bundle identifiers, Windows executable and installer identity, dark navy/blue theme, fork-specific data directories, and disabling inherited upstream update/metadata endpoints.
-- Internal Go helper command and TUN executable filenames remain compatible with the upstream source layout; they are implementation details, not the user-facing product name.
+- The internal Go helper command and TUN executable filenames were renamed to the DayanVPN brand (`dayan-vpn-core`, `dayan-vpn-tun`); legacy upstream names are still recognized for migration.

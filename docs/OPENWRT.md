@@ -16,21 +16,21 @@ Build the Linux core archives from this source checkout on a Linux build machine
 ./scripts/build-linux-core.sh
 ```
 
-Choose the archive matching the router architecture from `dist/`, extract the `arman-vpn-core` helper (its filename is retained as an internal compatibility name), and copy it to the router, for example:
+Choose the archive matching the router architecture from `dist/`, extract the `dayan-vpn-core` helper, and copy it to the router, for example:
 
 ```sh
 mkdir -p /root/dayanvpn
 # Copy the matching locally built core archive to the router, then extract it here.
-chmod +x /root/dayanvpn/arman-vpn-core
+chmod +x /root/dayanvpn/dayan-vpn-core
 cd /root/dayanvpn
-./arman-vpn-core -setup-server admin
+./dayan-vpn-core -setup-server admin
 ```
 
 The command prints the panel and proxy credentials once. Store them securely. Never expose the panel or proxy ports directly to the public WAN.
 
 ## Start at boot
 
-Create `/etc/init.d/dayanvpn` using the router's `procd` service manager and run `/root/dayanvpn/arman-vpn-core -plain` as its command. Enable and start it with:
+Create `/etc/init.d/dayanvpn` using the router's `procd` service manager and run `/root/dayanvpn/dayan-vpn-core -plain` as its command. Enable and start it with:
 
 ```sh
 chmod +x /etc/init.d/dayanvpn
