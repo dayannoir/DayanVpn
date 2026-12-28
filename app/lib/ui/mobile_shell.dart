@@ -263,8 +263,8 @@ class _SettingsListState extends State<_SettingsList> {
       return kept.isEmpty ? null : SettingsGroup(title: title, tiles: kept);
     }
 
-    Widget tile(IconData icon, String title, VoidCallback onTap) => ListTile(
-      leading: Icon(icon),
+    Widget tile(Widget icon, String title, VoidCallback onTap) => ListTile(
+      leading: icon,
       title: Text(title),
       // Mirrors itself in right-to-left languages.
       trailing: const Icon(Icons.chevron_right_rounded),
@@ -276,10 +276,10 @@ class _SettingsListState extends State<_SettingsList> {
     );
     (String, Widget) section(
       SettingsSection section,
-      IconData icon,
+      Widget icon,
       String name,
     ) => (name, tile(icon, name, () => open(section, name)));
-    (String, Widget) row(IconData icon, String name, VoidCallback onTap) =>
+    (String, Widget) row(Widget icon, String name, VoidCallback onTap) =>
         (name, tile(icon, name, onTap));
     // The sections this list opens: TUN is not among them, and the app's
     // port and web dashboard are a computer's.
@@ -313,52 +313,72 @@ class _SettingsListState extends State<_SettingsList> {
         // what helps when Mozilla is blocked, and the app itself.
         section(
           SettingsSection.general,
-          Icons.tune_rounded,
+          const DayanIcon(DayanIcon.Kind.settings),
           l.sectionGeneral,
         ),
-        row(Icons.public_rounded, l.navServers, onOpenServers),
-        row(Icons.people_outline_rounded, l.navAccounts, onOpenAccounts),
+        row(
+          const DayanIcon(DayanIcon.Kind.globe),
+          l.navServers,
+          onOpenServers,
+        ),
+        row(
+          const DayanIcon(DayanIcon.Kind.account),
+          l.navAccounts,
+          onOpenAccounts,
+        ),
       ]),
       ?group(l.groupNetwork, [
           section(
             SettingsSection.connection,
-            Icons.vpn_lock_outlined,
+            const DayanIcon(DayanIcon.Kind.shield),
             l.sectionConnection,
           ),
           section(
             SettingsSection.routing,
-            Icons.alt_route_rounded,
+            const DayanIcon(DayanIcon.Kind.route),
             l.sectionRouting,
           ),
-          section(SettingsSection.dns, Icons.dns_rounded, l.sectionDns),
+          section(
+            SettingsSection.dns,
+            const DayanIcon(DayanIcon.Kind.dns),
+            l.sectionDns,
+          ),
         ]),
       ?group(l.sectionBypass, [
-          section(SettingsSection.warp, Icons.cloud_outlined, l.warp),
-          section(SettingsSection.relay, Icons.cloud_sync_outlined, l.apiRelay),
+          section(
+            SettingsSection.warp,
+            const DayanIcon(DayanIcon.Kind.cloud),
+            l.warp,
+          ),
+          section(
+            SettingsSection.relay,
+            const DayanIcon(DayanIcon.Kind.sync),
+            l.apiRelay,
+          ),
           section(
             SettingsSection.fragment,
-            Icons.content_cut_rounded,
+            const DayanIcon(DayanIcon.Kind.key),
             l.tlsFragment,
           ),
           section(
             SettingsSection.upstreamProxy,
-            Icons.lan_outlined,
+            const DayanIcon(DayanIcon.Kind.server),
             l.upstreamProxy,
           ),
         ]),
       ?group(l.groupApp, [
           section(
             SettingsSection.usage,
-            Icons.data_usage_rounded,
+            const DayanIcon(DayanIcon.Kind.dashboard),
             l.dataUsage,
           ),
           row(
-            Icons.receipt_long_outlined,
+            const DayanIcon(DayanIcon.Kind.logs),
             l.navLogs,
             () => push(l.navLogs, () => LogsPage(core: core)),
           ),
           row(
-            Icons.info_outline_rounded,
+            const DayanIcon(DayanIcon.Kind.info),
             l.navAbout,
             () => push(l.navAbout, () => AboutPage(core: core)),
           ),
@@ -367,7 +387,7 @@ class _SettingsListState extends State<_SettingsList> {
           if (!Platform.isAndroid)
             section(
               SettingsSection.advanced,
-              Icons.build_outlined,
+              const DayanIcon(DayanIcon.Kind.settings),
               l.sectionAdvanced,
             ),
           // The way back for someone whose changes broke the connection.

@@ -47,6 +47,9 @@ class DayanIcon extends StatelessWidget {
     dashboard,
     logs,
     key,
+    route,
+    dns,
+    cloud,
   }
 
   final Kind kind;
@@ -143,4 +146,15 @@ final _paths = <DayanIcon.Kind, String>{
   DayanIcon.Kind.key:
       '<circle cx="8" cy="8" r="4"/>'
       '<path d="M11 11l8 8M16 16l2-2M14 14l2-2"/>',
+  // A route: nodes joined by a path (routing / region).
+  DayanIcon.Kind.route:
+      '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/>'
+      '<path d="M7 6h6a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h8"/>',
+  // DNS: a globe with a center and a dot (name resolution).
+  DayanIcon.Kind.dns:
+      '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/>'
+      '<path d="M3.5 9.5h17M3.5 14.5h17"/>',
+  // Cloud (WARP / relay endpoints).
+  DayanIcon.Kind.cloud:
+      '<path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 0 1 17 18H7z"/>',
 };
