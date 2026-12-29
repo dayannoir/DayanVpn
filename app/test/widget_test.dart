@@ -4137,6 +4137,7 @@ void main() {
       List<String> args = const [],
       Release? found,
       String known = '',
+      bool preserveCached = false,
     }) async {
       stillMotion(tester);
       tester.view.physicalSize = const Size(1200, 900);
@@ -4155,7 +4156,7 @@ void main() {
         allowUnconfigured: true,
       );
       addTearDown(Updates.reset);
-      Updates.available.value = found;
+      if (!preserveCached) Updates.available.value = found;
       await tester.pumpWidget(VpnApp(core: core, settings: settings));
       core.start();
       await tester.pump();
@@ -4489,6 +4490,16 @@ void main() {
         ),
         findsOneWidget,
       );
+      await done(tester, core);
+    });
+
+    testWidgets('a cached version without a URL is not offered', (tester) async {
+      final (_, core, _) = await pumpUpdates(
+        tester,
+        known: '9.9.9',
+        preserveCached: true,
+      );
+      expect(Updates.available.value, isNull);
       await done(tester, core);
     });
 

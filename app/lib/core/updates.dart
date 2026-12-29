@@ -33,6 +33,19 @@ Future<String> downloadUrl(
   String? iosDestination,
 }) async {
   final system = os ?? Platform.operatingSystem;
+  if (system == 'ios' && !release.hasRichMetadata) {
+    // Legacy iOS records have no archive to resolve. As with signed
+    // store-only records, only the destination compiled into this build is
+    // authoritative; never open the manifest's release page by mistake.
+    final destination = iosDestination ??
+        iosUpdateDestination(channel: release.channel);
+    if (!validHttpsUpdateUrl(destination)) {
+      throw const UpdateMetadataException(
+        'No configured App Store or TestFlight destination',
+      );
+    }
+    return destination;
+  }
   if (release.hasRichMetadata) {
     await verifyReleaseMetadata(release, publicKey: publicKey);
     if (release.platform.isNotEmpty && release.platform != system) {
@@ -272,6 +285,10 @@ abstract final class Updates {
 
   static bool _cachedReleaseUsable(Release release) {
     final system = Platform.operatingSystem;
+    if (!validUpdateVersion(release.version) ||
+        !validUpdateUrl(release.url)) {
+      return false;
+    }
     if (release.platform.isNotEmpty && release.platform != system) {
       return false;
     }

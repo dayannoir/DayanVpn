@@ -264,6 +264,22 @@ void main() {
     );
   });
 
+  test('legacy iOS downloads use only the configured store destination', () async {
+    const store = 'https://apps.example/dayanvpn';
+    final release = Release(
+      '1.0.25',
+      'https://github.com/o/r/releases/tag/v1.0.25',
+    );
+    expect(
+      await downloadUrl(release, os: 'ios', iosDestination: store),
+      store,
+    );
+    await expectLater(
+      downloadUrl(release, os: 'ios'),
+      throwsA(isA<UpdateMetadataException>()),
+    );
+  });
+
   test('iOS routing never falls back to the manifest store URL', () async {
     final store = 'https://apps.example/dayanvpn';
     final unsigned = Release(
