@@ -132,8 +132,12 @@ Future<void> verifyReleaseMetadata(
 
 /// SHA-256 of downloaded bytes, in the lower-case hexadecimal form used by
 /// the manifest.
+String _hexBytes(List<int> bytes) => bytes
+    .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+    .join();
+
 Future<String> sha256Hex(List<int> bytes) async =>
-    hex.encode((await Sha256().hash(bytes)).bytes);
+    _hexBytes((await Sha256().hash(bytes)).bytes);
 
 /// Checks an artifact's bytes against the hash signed in its release record.
 Future<void> verifyArtifactBytes(
