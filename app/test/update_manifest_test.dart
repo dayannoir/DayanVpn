@@ -224,6 +224,41 @@ void main() {
     );
   });
 
+  test('compact iOS store-only records require a URL but allow empty downloads', () {
+    const releaseUrl = 'https://apps.example/dayanvpn';
+    final release = releaseForCheck(
+      {
+        'version': '1.0.25',
+        'platform': 'ios',
+        'store_url': '',
+        'downloads': <String, Object?>{},
+      },
+      os: 'ios',
+      current: '1.0.24',
+      releases: {
+        '1.0.25': {'release_url': releaseUrl},
+      },
+    );
+    expect(release, isNotNull);
+    expect(release!.url, releaseUrl);
+    expect(release.storeUrl, isEmpty);
+    expect(release.downloads, isEmpty);
+
+    final missingUrl = releaseForCheck(
+      {
+        'version': '1.0.25',
+        'release_url': '',
+        'platform': 'ios',
+        'store_url': '',
+        'downloads': <String, Object?>{},
+      },
+      os: 'ios',
+      current: '1.0.24',
+      releases: {'1.0.25': <String, Object?>{}},
+    );
+    expect(missingUrl, isNull);
+  });
+
   test('compact invalid references and explicit URLs are not guessed', () {
     for (final change in <String, Object?>{
       'missing-version': null,

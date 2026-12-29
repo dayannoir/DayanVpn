@@ -348,6 +348,30 @@ void main() {
     );
   });
 
+  test('Android artifact fallback rejects unknown ABI keys', () {
+    const url = 'https://downloads.example/app.apk';
+    final unknown = Release(
+      '1.0.25',
+      'https://downloads.example/releases/tag/v1.0.25',
+      platform: 'android',
+      downloads: {
+        'windows': const ReleaseDownload('app.apk', url),
+      },
+    );
+    expect(androidArtifact(unknown, 'windows'), isNull);
+    expect(androidArtifact(unknown, 'arm64-v8a'), isNull);
+
+    final universal = Release(
+      '1.0.25',
+      'https://downloads.example/releases/tag/v1.0.25',
+      platform: 'android',
+      downloads: {
+        'universal': const ReleaseDownload('app.apk', url),
+      },
+    );
+    expect(androidArtifact(universal, 'unknown')?.file, 'app.apk');
+  });
+
   test('iOS compact store release verifies without an artifact request', () async {
     final store = 'https://apps.example/dayanvpn';
     final unsigned = Release(

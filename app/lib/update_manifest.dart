@@ -400,13 +400,15 @@ Release? _manifestRelease(Object? value, Map<String, Object?>? releases) {
       record['base_url'],
     ),
   };
-  if (assets == null) {
-    // An iOS release can be a signed store destination, not an archive.
-    return record['platform'] == 'ios' && validUpdateUrl(record['store_url'])
-        ? releaseFromJson(resolved)
-        : null;
+  if (assets == null ||
+      (assets is Map<String, Object?> && assets.isEmpty)) {
+    // An iOS release can be store-only, with no archive. Its release URL may
+    // be omitted when store_url supplies it; otherwise releaseFromJson still
+    // requires a valid URL. The compiled store destination remains separate
+    // from this signed metadata and is checked by the routing code.
+    return record['platform'] == 'ios' ? releaseFromJson(resolved) : null;
   }
-  if (assets is! Map<String, Object?> || assets.isEmpty) return null;
+  if (assets is! Map<String, Object?>) return null;
   final downloads = <String, Object?>{};
   for (final entry in assets.entries) {
     final asset = entry.value;

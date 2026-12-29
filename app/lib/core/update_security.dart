@@ -201,8 +201,20 @@ ReleaseDownload? androidArtifact(Release release, String abi) {
     'x64': 'x86_64',
     'amd64': 'x86_64',
   };
-  final wanted = aliases[abi.toLowerCase()] ?? abi.toLowerCase();
-  final exact = release.downloads[wanted] ?? release.downloads[abi];
+  const androidAbis = {
+    'arm64',
+    'aarch64',
+    'arm64-v8a',
+    'armeabi-v7a',
+    'x64',
+    'x86_64',
+    'amd64',
+  };
+  final normalizedAbi = abi.toLowerCase();
+  final wanted = aliases[normalizedAbi] ?? normalizedAbi;
+  final exact = androidAbis.contains(wanted)
+      ? release.downloads[wanted] ?? release.downloads[normalizedAbi]
+      : null;
   if (exact != null) return exact;
   final universal = release.downloads['universal'];
   if (universal != null) return universal;
@@ -212,7 +224,9 @@ ReleaseDownload? androidArtifact(Release release, String abi) {
   // device ABI is accepted only for a universal package or an explicitly
   // universal release; otherwise the native installer remains fail-closed.
   if (entry.key == 'universal' ||
-      (abi.isNotEmpty && architectureMatches(entry.key, abi))) {
+      (androidAbis.contains(entry.key.toLowerCase()) &&
+          abi.isNotEmpty &&
+          architectureMatches(entry.key, abi))) {
     return entry.value;
   }
   return null;

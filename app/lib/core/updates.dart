@@ -626,16 +626,29 @@ abstract final class Updates {
       if (release == null) {
         release = cached;
       } else if (release.mandatory &&
-          !cached.mandatory &&
-          !cached.hasRichMetadata) {
-        // Preserve the existing legacy behavior: a required stable update
-        // also makes the newer manual offer required. Rich metadata is never
-        // edited, because mandatory is part of its signed payload.
-        release =
-            releaseFromJson({...cached.toJson(), 'mandatory': true}) ?? cached;
+          isNewerRelease(release, appVersion, currentBuild: appBuild)) {
+        if (!release.hasRichMetadata) {
+          if (cached.hasRichMetadata) {
+            // Do not combine an unsigned required stable record with a signed
+            // latest record; the manifest selector rejects that combination too.
+            throw const UpdateMetadataException(
+              'Cannot combine a legacy required stable update with a rich cached latest release',
+            );
+          }
+          if (!cached.mandatory) {
+            // Preserve the existing legacy behavior: a required stable update
+            // also makes the newer manual offer required.
+            release =
+                releaseFromJson({...cached.toJson(), 'mandatory': true}) ?? cached;
+          } else {
+            release = cached;
+          }
+        }
+        // A rich required stable record stays exactly as signed; a newer
+        // cached latest must not hide its mandatory flag.
       } else {
-        // A newer cached release supersedes an older mandatory offer. Keep
-        // it unchanged rather than invalidating its signature.
+        // A newer cached release supersedes an older non-mandatory offer.
+        // Keep signed metadata unchanged rather than invalidating its signature.
         release = cached;
       }
     }
