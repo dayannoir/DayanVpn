@@ -215,11 +215,12 @@ Future<Release?> checkForUpdate({
       return await _latestRelease(client, srv, repo, current, system);
     }
     final release = metadata.release;
+    final announcements = metadata.announcements;
     var announced = false;
     void announce() {
       if (announced) return;
       announced = true;
-      onAnnouncements?.call(metadata.announcements);
+      onAnnouncements?.call(announcements);
     }
     if (release.hasRichMetadata) {
       await verifyReleaseMetadata(release, publicKey: publicKey);

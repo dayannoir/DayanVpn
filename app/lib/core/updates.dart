@@ -281,6 +281,7 @@ abstract final class Updates {
       return false;
     }
     if (Platform.isAndroid &&
+        release.hasRichMetadata &&
         (!release.isSigned ||
             release.build <= 0 ||
             !validSha256(release.signingCertificateSha256))) {
@@ -330,6 +331,7 @@ abstract final class Updates {
           ? Release(settings.updateVersion, settings.updateUrl)
           : releaseFromJson(settings.updateDetails);
       if (cached != null &&
+          _cachedReleaseUsable(cached) &&
           _isNewerCached(cached) &&
           (!Platform.isIOS ||
               validHttpsUpdateUrl(
