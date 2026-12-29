@@ -587,6 +587,7 @@ Release? releaseForCheck(
   Object? value, {
   required String os,
   required String current,
+  int currentBuild = 0,
   UpdateCheck check = UpdateCheck.automatic,
   Map<String, Object?>? releases,
 }) {
@@ -601,13 +602,18 @@ Release? releaseForCheck(
   final latest = _manifestRelease(value['latest'], releases);
   if (latest == null ||
       latest.downloads.isEmpty ||
-      newerVersion(stable.version, latest.version)) {
+      isNewerRelease(
+        stable,
+        latest.version,
+        currentBuild: latest.build,
+      )) {
     return null;
   }
   // A manual check must not hide a required stable update when the
   // user has not installed that version yet. Never alter a signed release's
   // mandatory field: the publisher's signature would no longer match.
-  if (stable.mandatory && newerVersion(stable.version, current)) {
+  if (stable.mandatory &&
+      isNewerRelease(stable, current, currentBuild: currentBuild)) {
     if (stable.hasRichMetadata) {
       // The required stable offer itself is authenticated by the later
       // verification step. In particular, do not return an unsigned legacy

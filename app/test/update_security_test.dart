@@ -35,13 +35,17 @@ Future<({Release release, String publicKey})> signed(
 }
 
 Release androidRelease({
+  String version = '1.0.25',
+  int build = 286,
+  bool mandatory = false,
   String url = 'https://downloads.example/v1.0.25/DayanVPN-Android-universal.apk',
   String sha256 = testArtifactSha256,
 }) =>
     Release(
-      '1.0.25',
-      'https://downloads.example/releases/tag/v1.0.25',
-      build: 286,
+      version,
+      'https://downloads.example/releases/tag/v$version',
+      mandatory: mandatory,
+      build: build,
       platform: 'android',
       architecture: 'universal',
       channel: 'stable',
@@ -101,6 +105,77 @@ void main() {
     );
     await expectLater(
       verifyReleaseMetadata(original.release, publicKey: ''),
+      throwsA(isA<UpdateMetadataException>()),
+    );
+  });
+
+  test('signed mandatory stable offers are not rewritten', () async {
+    final stable = await signed(
+      androidRelease(version: '1.0.25', mandatory: true),
+    );
+    final latest = await signed(
+      androidRelease(version: '1.0.26', build: 287),
+    );
+    final selected = releaseForCheck(
+      {
+        'stable': stable.release.toJson(),
+        'latest': latest.release.toJson(),
+      },
+      os: 'android',
+      current: '1.0.24',
+      check: UpdateCheck.manual,
+    )!;
+    expect(selected.version, '1.0.25');
+    expect(selected.mandatory, isTrue);
+    await verifyReleaseMetadata(selected, publicKey: stable.publicKey);
+  });
+
+  test('Android channel selection compares numeric builds', () async {
+    final stable = await signed(
+      androidRelease(version: '1.0.25', build: 286, mandatory: true),
+    );
+    final latest = await signed(
+      androidRelease(version: '1.0.25', build: 287),
+    );
+    final selected = releaseForCheck(
+      {
+        'stable': stable.release.toJson(),
+        'latest': latest.release.toJson(),
+      },
+      os: 'android',
+      current: '1.0.25',
+      currentBuild: 285,
+      check: UpdateCheck.manual,
+    )!;
+    expect(selected.build, 286);
+    expect(selected.mandatory, isTrue);
+  });
+
+  test('a legacy required stable offer cannot be combined with a rich latest', () async {
+    final legacy = Release(
+      '1.0.25',
+      'https://downloads.example/releases/tag/v1.0.25',
+      mandatory: true,
+      checksumsUrl: 'https://downloads.example/sums',
+      signatureUrl: 'https://downloads.example/signature',
+      downloads: {
+        'universal': ReleaseDownload(
+          'DayanVPN-Android-universal.apk',
+          'https://downloads.example/app.apk',
+        ),
+      },
+    );
+    final latest = await signed(androidRelease(version: '1.0.26'));
+    expect(
+      () => releaseForCheck(
+        {
+          'stable': legacy.toJson(),
+          'latest': latest.release.toJson(),
+        },
+        os: 'android',
+        current: '1.0.24',
+        check: UpdateCheck.manual,
+      ),
       throwsA(isA<UpdateMetadataException>()),
     );
   });
@@ -336,11 +411,13 @@ void main() {
     addTearDown(() => mirror.close(force: true));
     final primaryRequests = <String>[];
     final mirrorRequests = <String>[];
+    var announcementCalls = 0;
     primary.listen((request) {
       primaryRequests.add(request.uri.path);
       request.response
         ..statusCode = 200
         ..write(jsonEncode({
+          'announcements': [],
           'platforms': {
             'android': {
               ...original.release.toJson(),
@@ -380,9 +457,11 @@ void main() {
         current: '1.0.24',
         architecture: 'arm64-v8a',
         publicKey: original.publicKey,
+        onAnnouncements: (_) => announcementCalls++,
       ),
       throwsA(isA<UpdateMetadataException>()),
     );
+    expect(announcementCalls, 0);
     expect(primaryRequests, ['/updates.json']);
     expect(mirrorRequests, isEmpty);
   });

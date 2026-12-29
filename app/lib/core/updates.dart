@@ -127,16 +127,16 @@ Future<String> downloadUrl(
   }
   if (!release.url.contains('/releases/tag/')) return release.url;
   final String name;
-  if (Platform.isAndroid) {
+  if (system == 'android') {
     final abi = await AndroidCore.abi().catchError((Object _) => '');
     name = apkName(abi);
-  } else if (Platform.isWindows) {
+  } else if (system == 'windows') {
     final dir = File(Platform.resolvedExecutable).parent.path;
     final installed = File('$dir${Platform.pathSeparator}unins000.exe');
     name = windowsName(installed: installed.existsSync());
-  } else if (Platform.isMacOS) {
+  } else if (system == 'macos') {
     name = 'macOS.dmg';
-  } else if (Platform.isLinux) {
+  } else if (system == 'linux') {
     name = linuxName(Platform.version);
   } else {
     return release.url;
@@ -612,8 +612,13 @@ abstract final class Updates {
     final retainPrevious = android &&
         check == UpdateCheck.automatic &&
         previous != null &&
-        newerVersion(previous.version, appVersion) &&
-        (release == null || newerVersion(previous.version, release.version));
+        isNewerRelease(previous, appVersion, currentBuild: appBuild) &&
+        (release == null ||
+            isNewerRelease(
+              previous,
+              release.version,
+              currentBuild: release.build,
+            ));
     if (retainPrevious) {
       final cached = previous!;
       if (release == null) {

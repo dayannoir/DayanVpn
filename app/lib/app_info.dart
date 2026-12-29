@@ -184,6 +184,7 @@ Future<Release?> checkForUpdate({
       repo,
       check,
       current,
+      currentBuild,
       offline,
     );
     final mirror =
@@ -198,6 +199,7 @@ Future<Release?> checkForUpdate({
         repo,
         check,
         current,
+        currentBuild,
         offline,
       );
     }
@@ -212,10 +214,18 @@ Future<Release?> checkForUpdate({
       if (srv.isEmpty && repo.isEmpty) return null;
       return await _latestRelease(client, srv, repo, current, system);
     }
-    onAnnouncements?.call(metadata.announcements);
     final release = metadata.release;
+    var announced = false;
+    void announce() {
+      if (announced) return;
+      announced = true;
+      onAnnouncements?.call(metadata.announcements);
+    }
     if (release.hasRichMetadata) {
       await verifyReleaseMetadata(release, publicKey: publicKey);
+      // Announcements come from the same untrusted transport as the release.
+      // Do not show them when authentication of a rich offer fails.
+      announce();
       if (release.channel != channel) {
         return null;
       }
@@ -277,6 +287,7 @@ Future<Release?> checkForUpdate({
       }
       return release;
     }
+    announce();
     if (system == 'ios') {
       if (!newerVersion(release.version, current)) return null;
       return configuredIosDestination.isEmpty ||
@@ -350,6 +361,7 @@ Future<({Release release, List<Announcement> announcements})?> _updateMetadata(
   String repo,
   UpdateCheck check,
   String current,
+  int currentBuild,
   List<Exception> offline,
 ) async {
   try {
@@ -368,6 +380,7 @@ Future<({Release release, List<Announcement> announcements})?> _updateMetadata(
         platforms[os],
         os: os,
         current: current,
+        currentBuild: currentBuild,
         check: check,
         releases: sharedReleases,
       );
