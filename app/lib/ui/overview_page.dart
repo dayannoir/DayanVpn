@@ -463,6 +463,36 @@ class _DesktopHome extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AppLogo(size: 30),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l.appTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: p.text,
+                    ),
+                  ),
+                  Text(
+                    'Beyond Connection',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: p.muted,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Center(
           child: _PowerOrb(
             palette: p,
             on: on,
@@ -1309,15 +1339,29 @@ class _PhoneHome extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const AppLogo(size: 28),
-                  const SizedBox(width: 8),
+                  Row(
+                    children: [
+                      const AppLogo(size: 28),
+                      const SizedBox(width: 8),
+                      Text(
+                        l.appTitle,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: p.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
                   Text(
-                    l.appTitle,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: p.text,
+                    'Beyond Connection',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: p.muted,
+                      letterSpacing: 0.8,
                     ),
                   ),
                 ],

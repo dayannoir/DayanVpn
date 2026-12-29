@@ -33,7 +33,11 @@ class _AboutPageState extends State<AboutPage> {
 
   Future<void> _check() async {
     final l = AppLocalizations.of(context);
-    if (githubRepo.isEmpty && updateServer.isEmpty && updateManifestUrl.isEmpty && updateManifestMirror.isEmpty) {
+    if (githubRepo.isEmpty &&
+        updateServer.isEmpty &&
+        updateManifestUrl.isEmpty &&
+        updateManifestMirror.isEmpty &&
+        !(Platform.isIOS && iosUpdateDestination().isNotEmpty)) {
       setState(() => _result = l.repoNotSet);
       return;
     }
@@ -78,8 +82,11 @@ class _AboutPageState extends State<AboutPage> {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final status = widget.core.status;
-    final updatesConfigured = githubRepo.isNotEmpty || updateServer.isNotEmpty ||
-        updateManifestUrl.isNotEmpty || updateManifestMirror.isNotEmpty;
+    final updatesConfigured = githubRepo.isNotEmpty ||
+        updateServer.isNotEmpty ||
+        updateManifestUrl.isNotEmpty ||
+        updateManifestMirror.isNotEmpty ||
+        (Platform.isIOS && iosUpdateDestination().isNotEmpty);
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );

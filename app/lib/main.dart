@@ -118,5 +118,6 @@ Future<void> runIOS() async {
     onShow: () => core.onScreen = true,
     onHide: () => core.onScreen = false,
   );
+  Updates.start(core, settings);
   runApp(VpnApp(core: core, settings: settings));
 }

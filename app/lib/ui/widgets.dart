@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -613,16 +615,46 @@ class OwnTopBar extends InheritedWidget {
   bool updateShouldNotify(OwnTopBar oldWidget) => false;
 }
 
-/// A page's title; nothing when the page has its own top bar.
+/// A page's title and the DayanVPN wordmark; nothing when the page has its
+/// own top bar. The small eyebrow keeps the product identity present without
+/// competing with the localized page title.
 class PageTitle extends StatelessWidget {
   const PageTitle(this.text, {super.key});
 
   final String text;
 
   @override
-  Widget build(BuildContext context) => OwnTopBar.of(context)
-      ? const SizedBox.shrink()
-      : Text(text, style: Theme.of(context).textTheme.headlineSmall);
+  Widget build(BuildContext context) {
+    if (OwnTopBar.of(context)) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'DAYANVPN  /  BEYOND CONNECTION',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.4,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(text, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 4),
+        Container(
+          width: 44,
+          height: 2,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2E6BFF), Color(0xFF16C7A8)],
+            ),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// A titled card section.
@@ -928,6 +960,15 @@ Future<void> showLink(BuildContext context, String url) async {
 /// opens the release's file for this copy of the app ([downloadUrl]) as
 /// [openLink] does.
 Future<void> openDownload(BuildContext context, Release release) async {
+  final system = release.platform.isNotEmpty
+      ? release.platform
+      : Platform.operatingSystem;
+  if (system == 'android' || system == 'ios') {
+    // Mobile updates have their own verified installer/store path. In
+    // particular, never turn a signed artifact URL into a latest alias.
+    await Updates.update(release);
+    return;
+  }
   final url = await downloadUrl(release);
   if (context.mounted) await openLink(context, url);
 }

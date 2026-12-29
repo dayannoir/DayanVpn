@@ -349,6 +349,25 @@ class AndroidCore {
   static Future<String> abi() async =>
       await _channel.invokeMethod<String>('abi') ?? '';
 
+  /// Downloads and verifies an update APK, then opens Android's installer.
+  /// The native side repeats the byte and signing-certificate checks before
+  /// handing the file to the system; it never installs an unverified URL.
+  static Future<void> installApk({
+    required String url,
+    required String sha256,
+    required String certificateSha256,
+    required String expectedPackage,
+    required String expectedVersion,
+    required int expectedBuild,
+  }) => _channel.invokeMethod<void>('installApk', {
+    'url': url,
+    'sha256': sha256,
+    'certificateSha256': certificateSha256,
+    'expectedPackage': expectedPackage,
+    'expectedVersion': expectedVersion,
+    'expectedBuild': expectedBuild,
+  });
+
   /// Opens [url] in the app that handles it (such as a tg:// link).
   static Future<bool> openUrl(String url) async =>
       await _channel.invokeMethod<bool>('openUrl', {'url': url}) ?? false;

@@ -1,5 +1,17 @@
 import 'dart:io';
 
+/// A rich release could not be authenticated or its artifact did not match.
+/// This is deliberately different from a network error: callers must not
+/// silently fall back to an unsigned release or a different download URL.
+class UpdateMetadataException implements Exception {
+  const UpdateMetadataException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Android's scheduled offer and its user-requested latest stable release.
 enum UpdateCheck { automatic, manual }
 
@@ -17,18 +29,41 @@ bool newerVersion(String a, String b) {
   return false;
 }
 
-/// A named file in the signed checksum list, downloaded from any HTTPS host.
+/// Whether [candidate] is newer than the installed version and build.
+bool isNewerRelease(
+  Release candidate,
+  String current, {
+  int currentBuild = 0,
+}) {
+  if (newerVersion(candidate.version, current)) return true;
+  return candidate.version == current && candidate.build > currentBuild;
+}
+
+/// Whether [version] is older than [minimum].
+bool versionBelow(String version, String minimum) =>
+    minimum.isNotEmpty && newerVersion(minimum, version);
+
+/// A named file in a release. Legacy releases get their hash from the signed
+/// checksum list; signed rich manifests carry it beside the exact URL.
 class ReleaseDownload {
-  const ReleaseDownload(this.file, this.url);
+  const ReleaseDownload(this.file, this.url, {this.sha256 = ''});
 
   final String file;
   final String url;
 
-  Map<String, Object?> toJson() => {'file': file, 'url': url};
+  /// Lower-case SHA-256 of the bytes at [url], when supplied by the manifest.
+  final String sha256;
+
+  Map<String, Object?> toJson() => {
+    'file': file,
+    'url': url,
+    if (sha256.isNotEmpty) 'sha256': sha256,
+  };
 }
 
 /// An update offered to one platform. Empty downloads identify a legacy
-/// GitHub release whose filenames are derived from its version.
+/// GitHub release whose filenames are derived from its version, or an iOS
+/// store-only release with [storeUrl].
 class Release {
   const Release(
     this.version,
@@ -38,6 +73,17 @@ class Release {
     this.signatureUrl = '',
     this.downloads = const {},
     this.mirrors,
+    this.build = 0,
+    this.platform = '',
+    this.architecture = '',
+    this.channel = 'stable',
+    this.notes = const [],
+    this.releaseDate,
+    this.minimumSupportedVersion = '',
+    this.signingCertificateSha256 = '',
+    this.storeUrl = '',
+    this.signedMetadata = '',
+    this.metadataSignature = '',
   });
 
   final String version;
@@ -51,6 +97,44 @@ class Release {
   /// GitHub URL when GitHub cannot be reached; null leaves the core's own.
   final List<String>? mirrors;
 
+  /// Rich release metadata. Zero/empty values identify a legacy release.
+  final int build;
+  final String platform;
+  final String architecture;
+  final String channel;
+  final List<String> notes;
+  final DateTime? releaseDate;
+  final String minimumSupportedVersion;
+
+  /// Android's public APK signing-certificate digest, never a private key.
+  final String signingCertificateSha256;
+
+  /// The App Store or TestFlight destination for an iOS release. iOS never
+  /// downloads or replaces an application bundle through this field.
+  final String storeUrl;
+
+  /// Canonical JSON signed by the release publisher and its Ed25519
+  /// signature. Parsing these fields is not verification; see
+  /// core/update_security.dart.
+  final String signedMetadata;
+  final String metadataSignature;
+
+  bool get isSigned =>
+      signedMetadata.isNotEmpty && metadataSignature.isNotEmpty;
+
+  bool get hasRichMetadata =>
+      isSigned ||
+      build != 0 ||
+      channel != 'stable' ||
+      platform.isNotEmpty ||
+      architecture.isNotEmpty ||
+      notes.isNotEmpty ||
+      releaseDate != null ||
+      minimumSupportedVersion.isNotEmpty ||
+      signingCertificateSha256.isNotEmpty ||
+      storeUrl.isNotEmpty ||
+      downloads.values.any((download) => download.sha256.isNotEmpty);
+
   /// This release with the manifest's [mirrors].
   Release withMirrors(List<String>? mirrors) => Release(
     version,
@@ -60,16 +144,44 @@ class Release {
     signatureUrl: signatureUrl,
     downloads: downloads,
     mirrors: mirrors,
+    build: build,
+    platform: platform,
+    architecture: architecture,
+    channel: channel,
+    notes: notes,
+    releaseDate: releaseDate,
+    minimumSupportedVersion: minimumSupportedVersion,
+    signingCertificateSha256: signingCertificateSha256,
+    storeUrl: storeUrl,
+    signedMetadata: signedMetadata,
+    metadataSignature: metadataSignature,
   );
 
   Map<String, Object?> toJson() => {
     'version': version,
     'release_url': url,
     'mandatory': mandatory,
+    if (checksumsUrl.isNotEmpty) 'checksums_url': checksumsUrl,
+    if (signatureUrl.isNotEmpty) 'signature_url': signatureUrl,
     if (downloads.isNotEmpty) ...{
-      'checksums_url': checksumsUrl,
-      'signature_url': signatureUrl,
-      'downloads': {for (final e in downloads.entries) e.key: e.value.toJson()},
+      'downloads': {
+        for (final e in downloads.entries) e.key: e.value.toJson(),
+      },
+    },
+    if (hasRichMetadata) ...{
+      'build': build,
+      'platform': platform,
+      'architecture': architecture,
+      'channel': channel,
+      'notes': notes,
+      if (releaseDate != null)
+        'release_date': releaseDate!.toUtc().toIso8601String(),
+      'minimum_supported_version': minimumSupportedVersion,
+      'signing_certificate_sha256': signingCertificateSha256,
+      'store_url': storeUrl,
+      if (signedMetadata.isNotEmpty) 'signed_metadata': signedMetadata,
+      if (metadataSignature.isNotEmpty)
+        'metadata_signature': metadataSignature,
     },
     'mirrors': ?mirrors,
   };
@@ -83,21 +195,29 @@ class Release {
     String? packaging,
   }) {
     if (downloads.isEmpty) return null;
-    final key = archiveKey(
-      os ?? Platform.operatingSystem,
-      platformVersion ?? Platform.version,
-      packaging: packaging,
-    );
+    final system = os ?? Platform.operatingSystem;
+    var key = archiveKey(system, platformVersion ?? Platform.version, packaging: packaging);
     if (key.startsWith('deb-') || key.startsWith('rpm-')) {
       // The package manager's to update: the notice offers the package.
       throw const FormatException('A package manager updates this copy');
     }
-    final asset = downloads[key];
+    var asset = downloads[key];
+    if (asset == null &&
+        hasRichMetadata &&
+        downloads.length == 1 &&
+        (platform.isEmpty || platform == system)) {
+      key = downloads.keys.first;
+      asset = downloads[key];
+    }
     if (asset == null) {
       throw const FormatException('No update archive for this system');
     }
     return {
-      ...asset.toJson(),
+      // core/internal/service/readJSON disallows unknown fields. Keep this
+      // API exactly compatible with update.Source; rich signed fields are
+      // verified by Flutter and are not part of the desktop core request.
+      'file': asset.file,
+      'url': asset.url,
       'checksums_url': checksumsUrl,
       'signature_url': signatureUrl,
       'mirrors': ?mirrors,
@@ -177,6 +297,42 @@ String? appImageOf(Map<String, String> env, String exe) {
 bool validUpdateVersion(Object? value) =>
     value is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(value);
 
+bool validSha256(Object? value) =>
+    value is String && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value);
+
+const _richManifestKeys = {
+  'build',
+  'platform',
+  'architecture',
+  'channel',
+  'notes',
+  'release_date',
+  'minimum_supported_version',
+  'signing_certificate_sha256',
+  'store_url',
+  'signed_metadata',
+  'metadata_signature',
+};
+
+/// Whether a manifest record uses the signed rich-release format. Artifact
+/// hashes count too: stripping the other fields must not turn a hashed APK
+/// into an unsigned legacy download.
+bool hasRichManifestFields(Object? value) {
+  if (value is! Map) return false;
+  if (value.keys.any(
+    (key) => key is String && _richManifestKeys.contains(key),
+  )) {
+    return true;
+  }
+  final assets = value['downloads'];
+  if (assets is Map) {
+    for (final asset in assets.values) {
+      if (asset is Map && asset.containsKey('sha256')) return true;
+    }
+  }
+  return false;
+}
+
 bool validUpdateUrl(Object? value) {
   if (value is! String) return false;
   final uri = Uri.tryParse(value);
@@ -226,27 +382,13 @@ Release? _manifestRelease(Object? value, Map<String, Object?>? releases) {
   }
   final shared = releases[value['version']];
   if (shared is! Map<String, Object?>) return null;
-  final record = <String, Object?>{...shared, ...value};
+  final record = <String, Object?>{
+    ...shared,
+    ...value,
+  };
   final assets = record['downloads'];
-  if (assets is! Map<String, Object?> || assets.isEmpty) return null;
-  final downloads = <String, Object?>{};
-  for (final entry in assets.entries) {
-    final asset = entry.value;
-    if (asset is! Map<String, Object?> || !_validUpdateFile(asset['file'])) {
-      return null;
-    }
-    final url = _manifestFileUrl(
-      asset['url'],
-      asset['file'],
-      record['base_url'],
-    );
-    if (url == null) return null;
-    downloads[entry.key] = {'file': asset['file'], 'url': url};
-  }
-  return releaseFromJson({
-    'version': record['version'],
-    'release_url': record['release_url'],
-    'mandatory': record['mandatory'],
+  final resolved = <String, Object?>{
+    ...record,
     'checksums_url': _manifestFileUrl(
       record['checksums_url'],
       record['checksums_file'],
@@ -257,8 +399,37 @@ Release? _manifestRelease(Object? value, Map<String, Object?>? releases) {
       record['signature_file'],
       record['base_url'],
     ),
-    'downloads': downloads,
-  });
+  };
+  if (assets == null) {
+    // An iOS release can be a signed store destination, not an archive.
+    return record['platform'] == 'ios' && validUpdateUrl(record['store_url'])
+        ? releaseFromJson(resolved)
+        : null;
+  }
+  if (assets is! Map<String, Object?> || assets.isEmpty) return null;
+  final downloads = <String, Object?>{};
+  for (final entry in assets.entries) {
+    final asset = entry.value;
+    if (entry.key is! String ||
+        entry.key.isEmpty ||
+        asset is! Map<String, Object?> ||
+        !_validUpdateFile(asset['file'])) {
+      return null;
+    }
+    final url = _manifestFileUrl(
+      asset['url'],
+      asset['file'],
+      record['base_url'],
+    );
+    if (url == null) return null;
+    downloads[entry.key] = {
+      'file': asset['file'],
+      'url': url,
+      if (asset['sha256'] != null) 'sha256': asset['sha256'],
+    };
+  }
+  resolved['downloads'] = downloads;
+  return releaseFromJson(resolved);
 }
 
 /// Validates a platform record (also the cached form). Missing or invalid
@@ -266,43 +437,148 @@ Release? _manifestRelease(Object? value, Map<String, Object?>? releases) {
 Release? releaseFromJson(Object? value) {
   if (value is! Map<String, Object?> ||
       !validUpdateVersion(value['version']) ||
-      !validUpdateUrl(value['release_url']) ||
       (value['mandatory'] != null && value['mandatory'] is! bool)) {
     return null;
   }
+
+  String text(String key) => value[key] is String ? value[key]! as String : '';
+
+  for (final key in [
+    'release_url',
+    'checksums_url',
+    'signature_url',
+    'platform',
+    'architecture',
+    'channel',
+    'minimum_supported_version',
+    'signing_certificate_sha256',
+    'store_url',
+    'signed_metadata',
+    'metadata_signature',
+  ]) {
+    if (value[key] != null && value[key] is! String) return null;
+  }
+
+  int build = 0;
+  if (value['build'] != null) {
+    if (value['build'] is! int || (value['build']! as int) < 0) return null;
+    build = value['build']! as int;
+  }
+  final channel = text('channel');
+  if (channel.isNotEmpty && channel != 'stable' && channel != 'beta') {
+    return null;
+  }
+  final platform = text('platform');
+  if (platform.isNotEmpty &&
+      !const {'windows', 'android', 'ios', 'linux', 'macos'}.contains(platform)) {
+    return null;
+  }
+  final minimum = text('minimum_supported_version');
+  if (minimum.isNotEmpty && !validUpdateVersion(minimum)) return null;
+  final certificate = text('signing_certificate_sha256');
+  if (certificate.isNotEmpty && !validSha256(certificate)) return null;
+  final storeUrl = text('store_url');
+  if (storeUrl.isNotEmpty && !validUpdateUrl(storeUrl)) return null;
+  final signedMetadata = text('signed_metadata');
+  final metadataSignature = text('metadata_signature');
+  if (signedMetadata.isEmpty != metadataSignature.isEmpty) return null;
+
+  List<String> notes = const [];
+  if (value['notes'] != null) {
+    final raw = value['notes'];
+    if (raw is! List || raw.any((note) => note is! String)) return null;
+    notes = List.unmodifiable(raw.cast<String>());
+  }
+  DateTime? releaseDate;
+  if (value['release_date'] != null) {
+    final raw = value['release_date'];
+    if (raw is! String) return null;
+    releaseDate = DateTime.tryParse(raw);
+    if (releaseDate == null) return null;
+  }
+
+  // A store-only record may omit release_url; its signed store URL is the
+  // release destination. Other records still need a valid release page.
+  final releaseUrl = value['release_url'] is String &&
+          (value['release_url']! as String).isNotEmpty
+      ? value['release_url']! as String
+      : storeUrl;
+  if (!validUpdateUrl(releaseUrl)) return null;
+
   final assets = value['downloads'];
   final downloads = <String, ReleaseDownload>{};
+  final signed = signedMetadata.isNotEmpty;
+  final rich = hasRichManifestFields(value);
   if (assets != null) {
     if (assets is! Map<String, Object?> ||
-        assets.isEmpty ||
-        !validUpdateUrl(value['checksums_url']) ||
-        !validUpdateUrl(value['signature_url'])) {
+        (assets.isEmpty &&
+            !(platform == 'ios' && (signed || rich || storeUrl.isNotEmpty)))) {
       return null;
+    }
+    if (assets.isNotEmpty) {
+      // Legacy archives still need the core's signed checksum list. Rich
+      // records may instead carry exact signed artifact hashes; an unsigned
+      // rich record is parsed so verification can reject it explicitly.
+      if (!signed &&
+          !rich &&
+          (!validUpdateUrl(value['checksums_url']) ||
+              !validUpdateUrl(value['signature_url']))) {
+        return null;
+      }
+      if ((value['checksums_url'] != null &&
+              !validUpdateUrl(value['checksums_url'])) ||
+          (value['signature_url'] != null &&
+              !validUpdateUrl(value['signature_url']))) {
+        return null;
+      }
     }
     for (final entry in assets.entries) {
       final asset = entry.value;
-      if (asset is! Map<String, Object?> || !validUpdateUrl(asset['url'])) {
+      if (entry.key.isEmpty ||
+          asset is! Map<String, Object?> ||
+          !validUpdateUrl(asset['url'])) {
         return null;
       }
       final file = asset['file'];
-      if (!_validUpdateFile(file)) {
-        return null;
-      }
+      if (!_validUpdateFile(file)) return null;
+      final hash = asset['sha256'];
+      if (hash != null && !validSha256(hash)) return null;
+      // Android's direct installer cannot use the desktop checksum-list
+      // path. Desktop rich records may still use that established path.
+      if (signed && platform == 'android' && !validSha256(hash)) return null;
       downloads[entry.key] = ReleaseDownload(
         file! as String,
         asset['url']! as String,
+        sha256: hash is String ? hash.toLowerCase() : '',
       );
     }
+  } else if (platform != 'ios' && signed) {
+    return null;
   }
-  return Release(
+  final result = Release(
     value['version']! as String,
-    value['release_url']! as String,
+    releaseUrl,
     mandatory: value['mandatory'] == true,
-    checksumsUrl: downloads.isEmpty ? '' : value['checksums_url']! as String,
-    signatureUrl: downloads.isEmpty ? '' : value['signature_url']! as String,
+    checksumsUrl: value['checksums_url'] as String? ?? '',
+    signatureUrl: value['signature_url'] as String? ?? '',
     downloads: Map.unmodifiable(downloads),
     mirrors: downloadMirrors(value['mirrors']),
+    build: build,
+    platform: platform,
+    architecture: text('architecture'),
+    channel: channel.isEmpty ? 'stable' : channel,
+    notes: notes,
+    releaseDate: releaseDate,
+    minimumSupportedVersion: minimum,
+    signingCertificateSha256: certificate.toLowerCase(),
+    storeUrl: storeUrl,
+    signedMetadata: signedMetadata,
+    metadataSignature: metadataSignature,
   );
+  // Empty rich fields must not turn a record into an unsigned legacy offer
+  // when it is read directly from the cache.
+  if (rich && !result.hasRichMetadata) return null;
+  return result;
 }
 
 /// Android has independently managed stable and latest releases.
@@ -329,8 +605,21 @@ Release? releaseForCheck(
     return null;
   }
   // A manual check must not hide a required stable update when the
-  // user has not installed that version yet.
-  return stable.mandatory && newerVersion(stable.version, current)
-      ? releaseFromJson({...latest.toJson(), 'mandatory': true})
-      : latest;
+  // user has not installed that version yet. Never alter a signed release's
+  // mandatory field: the publisher's signature would no longer match.
+  if (stable.mandatory && newerVersion(stable.version, current)) {
+    if (stable.hasRichMetadata) {
+      // The required stable offer itself is authenticated by the later
+      // verification step. In particular, do not return an unsigned legacy
+      // stable record merely because the latest record is signed.
+      return stable;
+    }
+    if (latest.hasRichMetadata) {
+      throw const UpdateMetadataException(
+        'Cannot combine a legacy required stable update with a rich latest release',
+      );
+    }
+    return releaseFromJson({...latest.toJson(), 'mandatory': true});
+  }
+  return latest;
 }

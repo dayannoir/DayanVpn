@@ -17,9 +17,10 @@ param([switch]$Diagnostic)
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$match = Select-String -Path "$root\app\pubspec.yaml" -Pattern '^version:\s*(\d+\.\d+\.\d+)'
-if (-not $match) { throw 'No version in app\pubspec.yaml' }
+$match = Select-String -Path "$root\app\pubspec.yaml" -Pattern '^version:\s*(\d+\.\d+\.\d+)\+(\d+)'
+if (-not $match) { throw 'No version and build in app\pubspec.yaml' }
 $version = $match.Matches[0].Groups[1].Value
+$build = $match.Matches[0].Groups[2].Value
 $out = "$root\dist\DayanVPN-$version-android"
 if ($Diagnostic) { $out += "-diagnostic" }
 
@@ -134,7 +135,15 @@ try {
     flutter pub get --offline
     if ($LASTEXITCODE -ne 0) { flutter pub get }
     if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed' }
-    flutter build apk --release --no-pub --split-per-abi --dart-define=APP_VERSION=$version
+    $dartDefines = @(
+        "--dart-define=APP_VERSION=$version",
+        "--dart-define=APP_BUILD=$build"
+    )
+    foreach ($name in 'UPDATE_PUBLIC_KEY', 'UPDATE_CHANNEL', 'APP_STORE_URL', 'TESTFLIGHT_URL', 'UPDATE_MANIFEST_URL', 'UPDATE_MANIFEST_MIRROR') {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if (-not [string]::IsNullOrEmpty($value)) { $dartDefines += "--dart-define=$name=$value" }
+    }
+    flutter build apk --release --no-pub --split-per-abi @dartDefines
     if ($LASTEXITCODE -ne 0) { throw 'flutter build failed' }
 } finally { Pop-Location }
 
