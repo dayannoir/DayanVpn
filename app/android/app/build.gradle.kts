@@ -110,6 +110,7 @@ dependencies {
     // Go VPN core
     implementation(files("libs/core.aar"))
 
-    // WebView support
+    // WebView support and the private FileProvider used by verified updates.
     implementation("androidx.webkit:webkit:1.15.0")
+    implementation("androidx.core:core:1.15.0")
 }

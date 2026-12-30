@@ -23,8 +23,9 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-version="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' "$root/app/pubspec.yaml")"
-[ -n "$version" ] || { echo "no version in app/pubspec.yaml" >&2; exit 1; }
+version="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\)+\([0-9]*\).*/\1/p' "$root/app/pubspec.yaml")"
+build="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\)+\([0-9]*\).*/\2/p' "$root/app/pubspec.yaml")"
+[ -n "$version" ] && [ -n "$build" ] || { echo "no version and build in app/pubspec.yaml" >&2; exit 1; }
 # Flutter's name for the processor, and Go's (also the file's).
 case "$(uname -m)" in
   x86_64 | amd64) flutter_arch=x64 arch=amd64 ;;
@@ -59,7 +60,20 @@ core_goflags="$goflags$local_ldflags"
 core_tags=''
 [ -z "$local_tags" ] || core_tags="-tags $local_tags"
 
-(cd "$root/app" && flutter pub get && flutter build linux --release --no-pub --dart-define=APP_VERSION="$version")
+dart_defines=(
+  "--dart-define=APP_VERSION=$version"
+  "--dart-define=APP_BUILD=$build"
+)
+for name in UPDATE_PUBLIC_KEY UPDATE_CHANNEL APP_STORE_URL TESTFLIGHT_URL UPDATE_MANIFEST_URL UPDATE_MANIFEST_MIRROR; do
+  value="${!name:-}"
+  if [ -n "$value" ]; then dart_defines+=("--dart-define=$name=$value"); fi
+done
+# The desktop core and the release metadata can use the same existing public
+# key. An explicit UPDATE_PUBLIC_KEY always takes precedence.
+if [ -z "${UPDATE_PUBLIC_KEY:-}" ] && [ -n "$public" ]; then
+  dart_defines+=("--dart-define=UPDATE_PUBLIC_KEY=$public")
+fi
+(cd "$root/app" && flutter pub get && flutter build linux --release --no-pub "${dart_defines[@]}")
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT

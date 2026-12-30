@@ -11,6 +11,7 @@ import '../core/core_api.dart';
 import '../core/core_controller.dart';
 import '../core/models.dart';
 import '../l10n/app_localizations.dart';
+import 'dayan_icons.dart';
 import 'format.dart';
 import 'browser_signin.dart';
 import 'widgets.dart';
@@ -62,6 +63,11 @@ class _ServersPageState extends State<ServersPage> {
   bool _retriedThroughWarp = false;
   String _country = '';
   bool _testing = false;
+
+  /// The location filter. It only filters the visible list; it never changes
+  /// the server selected through the real core API.
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
 
   /// The running delay test, which [_stop] cancels; [_runId] tells its
   /// late events from those of a newer one.
@@ -117,6 +123,7 @@ class _ServersPageState extends State<ServersPage> {
   void dispose() {
     _core.removeListener(_againThroughWarp);
     _run?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -343,6 +350,21 @@ class _ServersPageState extends State<ServersPage> {
     return list;
   }
 
+  /// The rows left after the local search. Searching never chooses a server;
+  /// the selection remains the one saved through [_choose].
+  List<Location> _visibleCountries(AppLocalizations l) {
+    final all = _countries(l);
+    if (_query.isEmpty) return all;
+    return [
+      for (final loc in all)
+        if (foldForSearch(
+              '${locationName(l, loc.code, loc.name)} ${loc.name} ${loc.code} ${loc.city}',
+            ).contains(_query) ||
+            (loc.code == warpPlace && foldForSearch(l.warp).contains(_query)))
+          loc,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -352,7 +374,7 @@ class _ServersPageState extends State<ServersPage> {
     );
     // Through WARP alone no location of Mozilla's is chosen.
     final chosen = _warpOnly ? _warpChoice : _country.toLowerCase();
-    final countries = _countries(l);
+    final countries = _visibleCountries(l);
     final recommended = (_locations ?? const <Location>[])
         .where((loc) => isRecommendedPlace(loc.code))
         .firstOrNull;
@@ -389,7 +411,9 @@ class _ServersPageState extends State<ServersPage> {
               onTap: () => _choose(''),
             ),
             _ChoiceRow(
-              leading: const _IconTile(icon: Icons.bolt_rounded),
+              leading: const _IconTile(
+                child: DayanIcon(DayanIconKind.bolt, size: 20),
+              ),
               title: l.modeFastest,
               subtitle: l.modeFastestHint,
               selected: chosen == 'fastest',
@@ -418,6 +442,32 @@ class _ServersPageState extends State<ServersPage> {
                   label: Text(l.testDelay),
                 ),
         ),
+        if (_locations != null && _locations!.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 4, 10),
+            child: TextField(
+              controller: _search,
+              onChanged: (value) => setState(() => _query = foldForSearch(value)),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: l.search,
+                prefixIcon: const DayanIcon(DayanIconKind.search, size: 20),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: l.clear,
+                        icon: const DayanIcon(DayanIconKind.close, size: 18),
+                        onPressed: () => setState(() {
+                          _search.clear();
+                          _query = '';
+                        }),
+                      ),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ),
+        ],
         // The progress and the line after it differ in height: the list
         // below moves softly between them.
         AnimatedSize(
@@ -763,9 +813,9 @@ class _RenderSlide extends RenderProxyBox {
 
 /// An icon in the size of a flag, for a choice that is not a country.
 class _IconTile extends StatelessWidget {
-  const _IconTile({required this.icon});
+  const _IconTile({required this.child});
 
-  final IconData icon;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -777,7 +827,8 @@ class _IconTile extends StatelessWidget {
         color: scheme.tertiaryContainer,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Icon(icon, size: 20, color: scheme.onTertiaryContainer),
+      alignment: Alignment.center,
+      child: child,
     );
   }
 }

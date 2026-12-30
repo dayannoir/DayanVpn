@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 
 import '../app_info.dart';
 import '../app_settings.dart';
+import '../platform.dart';
 import 'android_core.dart';
+import 'mobile_updates.dart';
 import 'announcements.dart';
 import 'core_api.dart';
 import 'core_controller.dart';
 import 'models.dart';
+import 'update_security.dart';
 
 /// The release's APKs, one per processor type (scripts/build-android.ps1,
 /// .github/workflows/build.yml); others get the universal one.
@@ -26,8 +29,86 @@ Future<String> downloadUrl(
   String? abi,
   bool? installed,
   String? platformVersion,
+  String publicKey = updatePublicKey,
+  String? iosDestination,
 }) async {
   final system = os ?? Platform.operatingSystem;
+  if (system == 'ios' && !release.hasRichMetadata) {
+    // Legacy iOS records have no archive to resolve. As with signed
+    // store-only records, only the destination compiled into this build is
+    // authoritative; never open the manifest's release page by mistake.
+    final destination = iosDestination ??
+        iosUpdateDestination(channel: release.channel);
+    if (!validHttpsUpdateUrl(destination)) {
+      throw const UpdateMetadataException(
+        'No configured App Store or TestFlight destination',
+      );
+    }
+    return destination;
+  }
+  if (release.hasRichMetadata) {
+    await verifyReleaseMetadata(release, publicKey: publicKey);
+    if (release.platform.isNotEmpty && release.platform != system) {
+      throw const FormatException('Update release is for another system');
+    }
+    if (system == 'ios') {
+      final destination = iosDestination ??
+          iosUpdateDestination(channel: release.channel);
+      if (!validHttpsUpdateUrl(destination)) {
+        throw const UpdateMetadataException(
+          'No configured App Store or TestFlight destination',
+        );
+      }
+      return destination;
+    }
+    if (release.downloads.isEmpty) {
+      throw const FormatException('No download for this system');
+    }
+    final cpu = system == 'android'
+        ? (abi ?? await AndroidCore.abi().catchError((Object _) => ''))
+        : (platformVersion ?? Platform.version);
+    ReleaseDownload? asset;
+    if (system == 'android') {
+      asset = androidArtifact(release, cpu);
+    } else {
+      final setup = installed ??
+          File(
+            '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}unins000.exe',
+          ).existsSync();
+      final key = switch (system) {
+        'windows' => setup ? 'installer-x64' : 'archive-x64',
+        'macos' => 'installer',
+        _ => archiveKey(system, cpu),
+      };
+      asset = ownDownload(release.downloads, system, cpu);
+      if (system == 'windows' || system == 'macos') {
+        asset = release.downloads[key];
+      }
+      if (asset == null &&
+          release.downloads.length == 1 &&
+          (release.platform.isEmpty || release.platform == system)) {
+        asset = release.downloads.values.first;
+      }
+    }
+    if (asset == null) {
+      throw const FormatException('No download for this system');
+    }
+    if (system == 'android') {
+      if (!validSha256(asset.sha256) || !validHttpsUpdateUrl(asset.url)) {
+        throw const UpdateMetadataException(
+          'Android update downloads must use a verified HTTPS artifact',
+        );
+      }
+    } else if (!validUpdateUrl(release.checksumsUrl) ||
+        !validUpdateUrl(release.signatureUrl)) {
+      // A browser download cannot check the artifact hash itself. Desktop
+      // rich releases therefore always retain the core's signed checksum
+      // path, even when the manifest also carries an artifact digest.
+      throw const FormatException('No authenticated download for this system');
+    }
+    // A signed artifact is immutable: never rewrite it to a latest alias.
+    return asset.url;
+  }
   if (release.downloads.isNotEmpty) {
     final String key;
     switch (system) {
@@ -59,16 +140,16 @@ Future<String> downloadUrl(
   }
   if (!release.url.contains('/releases/tag/')) return release.url;
   final String name;
-  if (Platform.isAndroid) {
+  if (system == 'android') {
     final abi = await AndroidCore.abi().catchError((Object _) => '');
     name = apkName(abi);
-  } else if (Platform.isWindows) {
+  } else if (system == 'windows') {
     final dir = File(Platform.resolvedExecutable).parent.path;
     final installed = File('$dir${Platform.pathSeparator}unins000.exe');
     name = windowsName(installed: installed.existsSync());
-  } else if (Platform.isMacOS) {
+  } else if (system == 'macos') {
     name = 'macOS.dmg';
-  } else if (Platform.isLinux) {
+  } else if (system == 'linux') {
     name = linuxName(Platform.version);
   } else {
     return release.url;
@@ -195,6 +276,41 @@ abstract final class Updates {
   /// run, so a failed one waits [retryAfter] before it is asked again.
   static final _downloadsAsked = <String, DateTime>{};
 
+  /// The desktop core accepts only a newer semantic version; mobile
+  /// installers can additionally use the numeric build.
+  static bool _isNewerCached(Release release) =>
+      Platform.isAndroid || Platform.isIOS
+      ? isNewerRelease(release, appVersion, currentBuild: appBuild)
+      : newerVersion(release.version, appVersion);
+
+  static bool _cachedReleaseUsable(Release release) {
+    final system = Platform.operatingSystem;
+    if (!validUpdateVersion(release.version) ||
+        !validUpdateUrl(release.url)) {
+      return false;
+    }
+    if (release.platform.isNotEmpty && release.platform != system) {
+      return false;
+    }
+    if (release.channel != updateChannel ||
+        (release.minimumSupportedVersion.isNotEmpty &&
+            newerVersion(release.minimumSupportedVersion, appVersion))) {
+      return false;
+    }
+    if (Platform.isAndroid &&
+        release.hasRichMetadata &&
+        (!release.isSigned ||
+            release.build <= 0 ||
+            !validSha256(release.signingCertificateSha256))) {
+      return false;
+    }
+    if (Platform.isIOS &&
+        !validHttpsUpdateUrl(iosUpdateDestination(channel: release.channel))) {
+      return false;
+    }
+    return true;
+  }
+
   /// Starts looking. [args] are the app's own (`--autostart`, `--hidden`,
   /// `--data-dir=`), which a new version installed at the start keeps; an
   /// install from the Update button keeps `--data-dir=`.
@@ -202,8 +318,17 @@ abstract final class Updates {
     CoreController core,
     AppSettings settings, {
     List<String> args = const [],
+    @visibleForTesting bool allowUnconfigured = false,
   }) {
-    if ((githubRepo.isEmpty && updateServer.isEmpty && updateManifestUrl.isEmpty && updateManifestMirror.isEmpty) || _timer != null) return;
+    final configured =
+        githubRepo.isNotEmpty ||
+        updateServer.isNotEmpty ||
+        updateManifestUrl.isNotEmpty ||
+        updateManifestMirror.isNotEmpty ||
+        (Platform.isIOS && iosUpdateDestination().isNotEmpty);
+    // Tests can exercise the controller with a synthetic release even when
+    // this fork has no update endpoint. Production callers leave this false.
+    if ((!allowUnconfigured && !configured) || _timer != null) return;
     _core = core;
     _settings = settings;
     announcements.value = AnnouncementStore(settings, version: appVersion);
@@ -215,15 +340,46 @@ abstract final class Updates {
             a.startsWith('--data-dir='))
           a,
     ];
-    // A version found earlier, unless this app is already that one.
-    if (newerVersion(settings.updateVersion, appVersion)) {
-      available.value = settings.updateDetails.isEmpty
+    // A version found earlier, unless this app is already that one. Rich
+    // cached metadata is not trusted until its signature and field binding
+    // have been checked; legacy cached records keep the immediate path.
+    if (settings.updateVersion.isNotEmpty) {
+      final cached = settings.updateDetails.isEmpty
           ? Release(settings.updateVersion, settings.updateUrl)
           : releaseFromJson(settings.updateDetails);
+      if (cached != null &&
+          _cachedReleaseUsable(cached) &&
+          _isNewerCached(cached) &&
+          (!Platform.isIOS ||
+              validHttpsUpdateUrl(
+                iosUpdateDestination(channel: cached.channel),
+              ))) {
+        if (cached.hasRichMetadata) {
+          unawaited(_verifyCached(cached, settings));
+        } else {
+          available.value = cached;
+        }
+      }
     }
     core.addListener(_onStatus);
     _first = Timer(const Duration(minutes: 1), _due);
     _timer = Timer.periodic(const Duration(hours: 1), (_) => _due());
+  }
+
+  static Future<void> _verifyCached(
+    Release release,
+    AppSettings settings,
+  ) async {
+    try {
+      await verifyReleaseMetadata(release, publicKey: updatePublicKey);
+      if (_cachedReleaseUsable(release) &&
+          _settings == settings &&
+          _isNewerCached(release)) {
+        available.value = release;
+      }
+    } on Exception {
+      // The next successful manifest check replaces or clears this offer.
+    }
   }
 
   /// Forgets everything, for the next test.
@@ -251,6 +407,7 @@ abstract final class Updates {
   /// the start (automatic updates), the one the user asked for once it is
   /// downloaded, and a version found downloads by itself.
   static void _onStatus() {
+    if (Platform.isAndroid || Platform.isIOS) return;
     final core = _core, settings = _settings;
     final update = core?.status?.update;
     if (core == null || settings == null || update == null) return;
@@ -286,15 +443,24 @@ abstract final class Updates {
       }
       if (update.failed) _wanted = null;
     }
-    _downloadInBackground();
+    unawaited(_downloadInBackground());
   }
 
   /// With automatic updates, downloads the version found (once per run).
-  static void _downloadInBackground() {
+  static Future<void> _downloadInBackground() async {
     final core = _core, settings = _settings;
     final release = available.value;
     final update = core?.status?.update;
     if (core == null || settings == null || release == null || update == null) {
+      return;
+    }
+    // Mobile updates are user-initiated: Android uses its verified installer
+    // and iOS opens the App Store/TestFlight. Neither uses the desktop core's
+    // archive downloader.
+    if (Platform.isAndroid ||
+        Platform.isIOS ||
+        release.platform == 'android' ||
+        release.platform == 'ios') {
       return;
     }
     if (!newerVersion(release.version, appVersion)) {
@@ -306,6 +472,20 @@ abstract final class Updates {
     final asked = _downloadsAsked[release.version];
     if (asked != null && now.difference(asked) < retryAfter) return;
     _downloadsAsked[release.version] = now;
+    if (release.hasRichMetadata) {
+      try {
+        await verifyReleaseMetadata(release, publicKey: updatePublicKey);
+      } on Exception {
+        return;
+      }
+      // A slower signature check must not download an offer that has since
+      // been replaced or a controller/settings pair that has been reset.
+      if (!identical(available.value, release) ||
+          _core != core ||
+          _settings != settings) {
+        return;
+      }
+    }
     final Map<String, Object?>? source;
     try {
       source = release.installSource();
@@ -325,15 +505,45 @@ abstract final class Updates {
   /// The Update button: downloads [release] when needed, then installs it;
   /// the app closes and opens again as the new version.
   static Future<void> update(Release release) async {
+    failure.value = null;
+    final system = release.platform.isNotEmpty
+        ? release.platform
+        : Platform.operatingSystem;
+    if (system == 'android' || system == 'ios') {
+      try {
+        if (system == 'android' && !release.hasRichMetadata) {
+          // Legacy manifests have no artifact hash in the release record;
+          // retain the existing browser download rather than installing an
+          // unauthenticated APK.
+          final url = await downloadUrl(release);
+          if (!await openUrl(url)) {
+            throw const FormatException('The download could not open');
+          }
+        } else {
+          await updateMobile(release);
+        }
+      } on Exception catch (e) {
+        failure.value = '$e';
+      }
+      return;
+    }
+
     final core = _core;
     if (core == null) return;
-    failure.value = null;
     final current = core.status?.update;
     if (current != null &&
         current.ready &&
         current.version == release.version) {
       await _installReady(current);
       return;
+    }
+    if (release.hasRichMetadata) {
+      try {
+        await verifyReleaseMetadata(release, publicKey: updatePublicKey);
+      } on Exception catch (e) {
+        failure.value = '$e';
+        return;
+      }
     }
     _wanted = _userAsked = release.version;
     try {
@@ -418,14 +628,46 @@ abstract final class Updates {
     final previous = available.value;
     // The next scheduled check can recommend an older release than one
     // already found manually. Keep the newer download across restarts.
-    if (android &&
+    final retainPrevious = android &&
         check == UpdateCheck.automatic &&
         previous != null &&
-        newerVersion(previous.version, appVersion) &&
-        (release == null || newerVersion(previous.version, release.version))) {
-      release = release?.mandatory == true && !previous.mandatory
-          ? releaseFromJson({...previous.toJson(), 'mandatory': true})
-          : previous;
+        isNewerRelease(previous, appVersion, currentBuild: appBuild) &&
+        (release == null ||
+            isNewerRelease(
+              previous,
+              release.version,
+              currentBuild: release.build,
+            ));
+    if (retainPrevious) {
+      final cached = previous!;
+      if (release == null) {
+        release = cached;
+      } else if (release.mandatory &&
+          isNewerRelease(release, appVersion, currentBuild: appBuild)) {
+        if (!release.hasRichMetadata) {
+          if (cached.hasRichMetadata) {
+            // Do not combine an unsigned required stable record with a signed
+            // latest record; the manifest selector rejects that combination too.
+            throw const UpdateMetadataException(
+              'Cannot combine a legacy required stable update with a rich cached latest release',
+            );
+          }
+          if (!cached.mandatory) {
+            // Preserve the existing legacy behavior: a required stable update
+            // also makes the newer manual offer required.
+            release =
+                releaseFromJson({...cached.toJson(), 'mandatory': true}) ?? cached;
+          } else {
+            release = cached;
+          }
+        }
+        // A rich required stable record stays exactly as signed; a newer
+        // cached latest must not hide its mandatory flag.
+      } else {
+        // A newer cached release supersedes an older non-mandatory offer.
+        // Keep signed metadata unchanged rather than invalidating its signature.
+        release = cached;
+      }
     }
     available.value = release;
     _settings?.update(
@@ -435,11 +677,11 @@ abstract final class Updates {
       updateCheckedBy: android && check == UpdateCheck.manual
           ? null
           : appVersion,
-      updateVersion: release?.version ?? '',
-      updateUrl: release?.url ?? '',
-      updateDetails: release?.toJson() ?? const {},
+      updateVersion: available.value?.version ?? '',
+      updateUrl: available.value?.url ?? '',
+      updateDetails: available.value?.toJson() ?? const {},
     );
-    _downloadInBackground();
+    unawaited(_downloadInBackground());
   }
 
   static void receiveAnnouncements(List<Announcement> items) =>

@@ -574,17 +574,28 @@ func (c *Controller) redialLocked(token string, expiresAt time.Time) error {
 // the new server is dialed at once.
 func (c *Controller) dialSession(token string) (proxySession, error) {
 	from := c.currentServer()
-	session, err := c.sessionFactory(token)
-	if err == nil || !c.failOver(from, err) {
-		return session, err
-	}
-	next := c.currentServer()
-	session, err = c.sessionFactory(token)
+	originalFrom := from
+	next := from
+	attempt := 0
+	session, err := dialWithTransportFallback(func() (proxySession, error) {
+		return c.sessionFactory(token)
+	}, func(err error) bool {
+		attempt++
+		if attempt == 1 {
+			moved := c.failOver(from, err)
+			next = c.currentServer()
+			from = next
+			return moved
+		}
+		// The original redial policy makes one additional dial after a
+		// movement, then counts this failure without another retry.
+		c.failOver(from, err)
+		return false
+	})
 	if err != nil {
-		c.failOver(next, err)
 		return nil, err
 	}
-	if next.Addr != from.Addr {
+	if next.Addr != originalFrom.Addr {
 		logx.Info("upstream proxy session opened on the next server of the location proxy=%s", next.Addr)
 	} else {
 		logx.Info("upstream proxy session opened with %s proxy=%s", TransportName(c.Transport()), next.Addr)

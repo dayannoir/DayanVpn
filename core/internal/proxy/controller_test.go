@@ -334,3 +334,111 @@ func TestProxyControllerSkipsRebuildWhenSessionAlreadyReplaced(t *testing.T) {
 		t.Fatalf("expected rebuild to be skipped, got %d rebuilds", rebuilds.Load())
 	}
 }
+
+// Reconnect used to call sessionFactory directly, bypassing the transport
+// fallback used at startup. The first dial fails, the next transport connects,
+// and a real tunnel is then opened through the replacement session.
+func TestReconnectUsesTransportFallback(t *testing.T) {
+	oldSession := &fakeProxySession{}
+	freshSession := &fakeProxySession{}
+	controller := &Controller{
+		current: &managedSession{
+			session:   oldSession,
+			rawToken:  "pass-1",
+			expiresAt: time.Now().Add(time.Hour),
+			accepting: true,
+		},
+		transports: newTransportState(TransportOrder(TransportH1)),
+		done:       make(chan struct{}),
+	}
+	var dials atomic.Int32
+	controller.sessionFactory = func(string) (proxySession, error) {
+		if dials.Add(1) == 1 {
+			return nil, errors.New("connection reset by peer")
+		}
+		return freshSession, nil
+	}
+	t.Cleanup(func() { _ = controller.Close() })
+
+	if err := controller.Reconnect(); err != nil {
+		t.Fatalf("Reconnect: %v", err)
+	}
+	if got := dials.Load(); got != 2 {
+		t.Fatalf("dials=%d, want one failed H1 dial and one H2 dial", got)
+	}
+	if got := controller.Transport(); got != TransportH2 {
+		t.Fatalf("transport=%s, want %s", got, TransportH2)
+	}
+	conn, err := controller.OpenTunnel("example.com:443")
+	if err != nil {
+		t.Fatalf("OpenTunnel after Reconnect: %v", err)
+	}
+	_ = conn.Close()
+	if got := freshSession.openCount.Load(); got != 1 {
+		t.Fatalf("replacement session opened %d tunnels, want 1", got)
+	}
+}
+
+// A redial uses the same fallback path, rather than returning after the first
+// failed session factory call.
+func TestRedialUsesTransportFallback(t *testing.T) {
+	freshSession := &fakeProxySession{}
+	controller := &Controller{
+		server:     Candidate{Addr: "a.example:2499"},
+		transports: newTransportState(TransportOrder(TransportH1)),
+	}
+	// The first failure is the second consecutive strike, so failOver moves
+	// from H1 to H2 and permits the one additional redial.
+	controller.transports.strikes = transportStrikes - 1
+	var dials atomic.Int32
+	controller.sessionFactory = func(string) (proxySession, error) {
+		if dials.Add(1) == 1 {
+			return nil, errors.New("connection reset by peer")
+		}
+		return freshSession, nil
+	}
+	controller.renewMu.Lock()
+	session, err := controller.dialSession("pass-1")
+	controller.renewMu.Unlock()
+	if err != nil {
+		t.Fatalf("dialSession: %v", err)
+	}
+	_ = session.Close()
+	if got := dials.Load(); got != 2 {
+		t.Fatalf("dials=%d, want 2", got)
+	}
+	if got := controller.Transport(); got != TransportH2 {
+		t.Fatalf("transport=%s, want %s", got, TransportH2)
+	}
+}
+
+// HTTP/2 keeps its existing policy: a generic dial failure is not proof that
+// HTTP/2 itself is unsupported. Only an HTTP/2 negotiation/protocol failure
+// may advance to HTTP/1.1.
+func TestDialFallbackPreservesHTTP2FailurePolicy(t *testing.T) {
+	state := newTransportState(TransportOrder(TransportH2))
+	var dials atomic.Int32
+	_, err := dialWithTransportFallback(func() (proxySession, error) {
+		dials.Add(1)
+		return nil, errors.New("dial timeout")
+	}, state.advance)
+	if err == nil || dials.Load() != 1 || state.current() != TransportH2 {
+		t.Fatalf("generic H2 failure: err=%v dials=%d transport=%s", err, dials.Load(), state.current())
+	}
+
+	state = newTransportState(TransportOrder(TransportH2))
+	dials.Store(0)
+	session, err := dialWithTransportFallback(func() (proxySession, error) {
+		if dials.Add(1) == 1 {
+			return nil, errProxyHTTP2Unavailable
+		}
+		return &fakeProxySession{}, nil
+	}, state.advance)
+	if err != nil {
+		t.Fatalf("HTTP/2 negotiation fallback: %v", err)
+	}
+	_ = session.Close()
+	if dials.Load() != 2 || state.current() != TransportH1 {
+		t.Fatalf("HTTP/2 negotiation fallback: dials=%d transport=%s", dials.Load(), state.current())
+	}
+}

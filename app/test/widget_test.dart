@@ -3554,7 +3554,8 @@ void main() {
     await tester.tap(find.text('About'));
     await tester.pumpAndSettle();
     expect(find.text('9.9'), findsOneWidget);
-    expect(find.text('Check for updates'), findsWidgets);
+    // This fork deliberately ships without a DayanVPN update endpoint.
+    expect(find.text('Check for updates'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     core.dispose();
@@ -4136,6 +4137,7 @@ void main() {
       List<String> args = const [],
       Release? found,
       String known = '',
+      bool preserveCached = false,
     }) async {
       stillMotion(tester);
       tester.view.physicalSize = const Size(1200, 900);
@@ -4147,8 +4149,14 @@ void main() {
         pollInterval: const Duration(hours: 1),
       );
       final settings = AppSettings()..updateVersion = known;
-      Updates.start(core, settings, args: args);
-      Updates.available.value = found;
+      Updates.start(
+        core,
+        settings,
+        args: args,
+        allowUnconfigured: true,
+      );
+      addTearDown(Updates.reset);
+      if (!preserveCached) Updates.available.value = found;
       await tester.pumpWidget(VpnApp(core: core, settings: settings));
       core.start();
       await tester.pump();
@@ -4192,11 +4200,11 @@ void main() {
         await tester.tap(find.text('Go to updates'));
         await tester.pumpAndSettle();
         expect(find.text('Important service notice'), findsNothing);
-        expect(
-          find.widgetWithText(OutlinedButton, 'Check for updates'),
-          findsOneWidget,
-        );
-        expect(button('Download'), findsOneWidget);
+        // The About page is open, but this fork hides update controls when
+        // no DayanVPN update endpoint is configured.
+        expect(find.text('9.9'), findsOneWidget);
+        expect(find.text('Check for updates'), findsNothing);
+        expect(button('Download'), findsNothing);
         expect(
           Updates
               .announcements
@@ -4245,6 +4253,56 @@ void main() {
         await done(tester, core);
       },
     );
+
+    testWidgets('a required rich stable offer survives a newer cached latest', (
+      tester,
+    ) async {
+      final (_, core, _) = await pumpUpdates(tester);
+      final stable = Release(
+        '9.9.8',
+        'https://github.com/o/r/releases/tag/v9.9.8',
+        mandatory: true,
+        build: 288,
+        platform: 'android',
+      );
+      final latest = Release(
+        '9.9.9',
+        page,
+        build: 289,
+        platform: 'android',
+      );
+      Updates.found(latest, check: UpdateCheck.manual, os: 'android');
+      Updates.found(stable, os: 'android');
+      expect(Updates.available.value?.version, '9.9.8');
+      expect(Updates.available.value?.mandatory, isTrue);
+      expect(Updates.available.value?.build, 288);
+      await done(tester, core);
+    });
+
+    testWidgets('legacy stable cannot be mixed with a rich cached latest', (
+      tester,
+    ) async {
+      final (_, core, _) = await pumpUpdates(tester);
+      final latest = Release(
+        '9.9.9',
+        page,
+        build: 289,
+        platform: 'android',
+      );
+      Updates.found(latest, check: UpdateCheck.manual, os: 'android');
+      expect(
+        () => Updates.found(
+          const Release(
+            '9.9.8',
+            'https://github.com/o/r/releases/tag/v9.9.8',
+            mandatory: true,
+          ),
+          os: 'android',
+        ),
+        throwsA(isA<UpdateMetadataException>()),
+      );
+      await done(tester, core);
+    });
 
     testWidgets(
       'a long Persian announcement fits a narrow phone and can be closed',
@@ -4432,6 +4490,16 @@ void main() {
         ),
         findsOneWidget,
       );
+      await done(tester, core);
+    });
+
+    testWidgets('a cached version without a URL is not offered', (tester) async {
+      final (_, core, _) = await pumpUpdates(
+        tester,
+        known: '9.9.9',
+        preserveCached: true,
+      );
+      expect(Updates.available.value, isNull);
       await done(tester, core);
     });
 

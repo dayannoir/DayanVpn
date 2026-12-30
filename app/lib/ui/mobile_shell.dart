@@ -7,6 +7,7 @@ import '../core/android_core.dart';
 import '../core/core_controller.dart';
 import '../l10n/app_localizations.dart';
 import 'about_page.dart';
+import 'dayan_icons.dart';
 import 'format.dart';
 import 'announcement_panel.dart';
 import 'accounts_page.dart';
@@ -176,13 +177,13 @@ class _MobileShellState extends State<MobileShell> {
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: [
               NavigationDestination(
-                icon: const Icon(Icons.home_outlined),
-                selectedIcon: const Icon(Icons.home_rounded),
+                icon: const DayanIcon(DayanIconKind.shield),
+                selectedIcon: const DayanIcon(DayanIconKind.shieldCheck),
                 label: l.navHome,
               ),
               NavigationDestination(
-                icon: const Icon(Icons.settings_outlined),
-                selectedIcon: const Icon(Icons.settings_rounded),
+                icon: const DayanIcon(DayanIconKind.settings),
+                selectedIcon: const DayanIcon(DayanIconKind.settings),
                 label: l.navSettings,
               ),
             ],
@@ -262,8 +263,8 @@ class _SettingsListState extends State<_SettingsList> {
       return kept.isEmpty ? null : SettingsGroup(title: title, tiles: kept);
     }
 
-    Widget tile(IconData icon, String title, VoidCallback onTap) => ListTile(
-      leading: Icon(icon),
+    Widget tile(Widget icon, String title, VoidCallback onTap) => ListTile(
+      leading: icon,
       title: Text(title),
       // Mirrors itself in right-to-left languages.
       trailing: const Icon(Icons.chevron_right_rounded),
@@ -275,10 +276,10 @@ class _SettingsListState extends State<_SettingsList> {
     );
     (String, Widget) section(
       SettingsSection section,
-      IconData icon,
+      Widget icon,
       String name,
     ) => (name, tile(icon, name, () => open(section, name)));
-    (String, Widget) row(IconData icon, String name, VoidCallback onTap) =>
+    (String, Widget) row(Widget icon, String name, VoidCallback onTap) =>
         (name, tile(icon, name, onTap));
     // The sections this list opens: TUN is not among them, and the app's
     // port and web dashboard are a computer's.
@@ -312,52 +313,72 @@ class _SettingsListState extends State<_SettingsList> {
         // what helps when Mozilla is blocked, and the app itself.
         section(
           SettingsSection.general,
-          Icons.tune_rounded,
+          const DayanIcon(DayanIconKind.settings),
           l.sectionGeneral,
         ),
-        row(Icons.public_rounded, l.navServers, onOpenServers),
-        row(Icons.people_outline_rounded, l.navAccounts, onOpenAccounts),
+        row(
+          const DayanIcon(DayanIconKind.globe),
+          l.navServers,
+          onOpenServers,
+        ),
+        row(
+          const DayanIcon(DayanIconKind.account),
+          l.navAccounts,
+          onOpenAccounts,
+        ),
       ]),
       ?group(l.groupNetwork, [
           section(
             SettingsSection.connection,
-            Icons.vpn_lock_outlined,
+            const DayanIcon(DayanIconKind.shield),
             l.sectionConnection,
           ),
           section(
             SettingsSection.routing,
-            Icons.alt_route_rounded,
+            const DayanIcon(DayanIconKind.route),
             l.sectionRouting,
           ),
-          section(SettingsSection.dns, Icons.dns_rounded, l.sectionDns),
+          section(
+            SettingsSection.dns,
+            const DayanIcon(DayanIconKind.dns),
+            l.sectionDns,
+          ),
         ]),
       ?group(l.sectionBypass, [
-          section(SettingsSection.warp, Icons.cloud_outlined, l.warp),
-          section(SettingsSection.relay, Icons.cloud_sync_outlined, l.apiRelay),
+          section(
+            SettingsSection.warp,
+            const DayanIcon(DayanIconKind.cloud),
+            l.warp,
+          ),
+          section(
+            SettingsSection.relay,
+            const DayanIcon(DayanIconKind.sync),
+            l.apiRelay,
+          ),
           section(
             SettingsSection.fragment,
-            Icons.content_cut_rounded,
+            const DayanIcon(DayanIconKind.key),
             l.tlsFragment,
           ),
           section(
             SettingsSection.upstreamProxy,
-            Icons.lan_outlined,
+            const DayanIcon(DayanIconKind.server),
             l.upstreamProxy,
           ),
         ]),
       ?group(l.groupApp, [
           section(
             SettingsSection.usage,
-            Icons.data_usage_rounded,
+            const DayanIcon(DayanIconKind.dashboard),
             l.dataUsage,
           ),
           row(
-            Icons.receipt_long_outlined,
+            const DayanIcon(DayanIconKind.logs),
             l.navLogs,
             () => push(l.navLogs, () => LogsPage(core: core)),
           ),
           row(
-            Icons.info_outline_rounded,
+            const DayanIcon(DayanIconKind.info),
             l.navAbout,
             () => push(l.navAbout, () => AboutPage(core: core)),
           ),
@@ -366,7 +387,7 @@ class _SettingsListState extends State<_SettingsList> {
           if (!Platform.isAndroid)
             section(
               SettingsSection.advanced,
-              Icons.build_outlined,
+              const DayanIcon(DayanIconKind.settings),
               l.sectionAdvanced,
             ),
           // The way back for someone whose changes broke the connection.

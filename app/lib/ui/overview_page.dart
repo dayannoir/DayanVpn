@@ -17,6 +17,7 @@ import '../platform.dart';
 import 'browser_signin.dart';
 import 'bypass_apps_page.dart';
 import 'connection_mode.dart';
+import 'dayan_icons.dart';
 import 'format.dart';
 import 'port_dialog.dart';
 import 'widgets.dart';
@@ -461,6 +462,36 @@ class _DesktopHome extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AppLogo(size: 30),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l.appTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: p.text,
+                    ),
+                  ),
+                  Text(
+                    'Beyond Connection',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: p.muted,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
         Center(
           child: _PowerOrb(
             palette: p,
@@ -1077,9 +1108,9 @@ class _HomePalette {
     connected: Midnight.connected,
     busy: Midnight.busy,
     error: Midnight.error,
-    second: Color(0xFF2EA8FF),
-    third: Color(0xFFB45CFF),
-    discOff: [Color(0xFF262E5A), Color(0xFF161C3C)],
+    second: Color(0xFF3D7BFF), // Dayan.blue500
+    third: Color(0xFF7C6CFF), // Dayan.violet500
+    discOff: [Color(0xFF1B2A4D), Color(0xFF121E3A)], // Dayan.ink700 / ink800
     discOffEdge: Color(0x1FFFFFFF),
   );
 
@@ -1308,15 +1339,29 @@ class _PhoneHome extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const AppLogo(size: 28),
-                  const SizedBox(width: 8),
+                  Row(
+                    children: [
+                      const AppLogo(size: 28),
+                      const SizedBox(width: 8),
+                      Text(
+                        l.appTitle,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: p.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
                   Text(
-                    l.appTitle,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: p.text,
+                    'Beyond Connection',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: p.muted,
+                      letterSpacing: 0.8,
                     ),
                   ),
                 ],
@@ -2161,8 +2206,8 @@ class _PowerOrb extends StatelessWidget {
                 child: InkWell(
                   autofocus: autofocus,
                   onTap: busy ? null : onPressed,
-                  child: Icon(
-                    Icons.power_settings_new_rounded,
+                  child: DayanIcon(
+                    on ? DayanIconKind.shieldCheck : DayanIconKind.shieldOff,
                     size: 58 * scale,
                     color: on ? Colors.white : (p.dark ? p.muted : p.idle),
                   ),

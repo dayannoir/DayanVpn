@@ -11,6 +11,13 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+      UPDATE_CHANNEL: ${{ vars.UPDATE_CHANNEL }}
+      APP_STORE_URL: ${{ vars.APP_STORE_URL }}
+      TESTFLIGHT_URL: ${{ vars.TESTFLIGHT_URL }}
+      UPDATE_MANIFEST_URL: ${{ vars.UPDATE_MANIFEST_URL }}
+      UPDATE_MANIFEST_MIRROR: ${{ vars.UPDATE_MANIFEST_MIRROR }}
 
     steps:
       - name: Checkout DayanVPN
@@ -94,8 +101,18 @@ jobs:
 
       - name: Build Universal APK
         working-directory: app
+        shell: bash
         run: |
-          flutter build apk --release
+          set -euo pipefail
+          version="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\)+\([0-9]*\).*/\1/p' pubspec.yaml)"
+          build="$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\)+\([0-9]*\).*/\2/p' pubspec.yaml)"
+          test -n "$version" && test -n "$build"
+          defines=(--dart-define=APP_VERSION="$version" --dart-define=APP_BUILD="$build")
+          for name in UPDATE_PUBLIC_KEY UPDATE_CHANNEL APP_STORE_URL TESTFLIGHT_URL UPDATE_MANIFEST_URL UPDATE_MANIFEST_MIRROR; do
+            value="${!name:-}"
+            if [[ -n "$value" ]]; then defines+=(--dart-define="$name=$value"); fi
+          done
+          flutter build apk --release "${defines[@]}"
 
       - name: Rename APK
         shell: bash

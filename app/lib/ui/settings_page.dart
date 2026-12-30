@@ -817,14 +817,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: switch (_str(['proxy', 'transport'])) {
                   'h3' => 'h3',
                   'h1' => 'h1',
-                  _ => 'h2',
+                  _ => 'h1',
                 },
                 onChanged: _saving
                     ? null
                     : (v) => _save({
                         ['proxy', 'transport']: v,
                       }),
-                // In the order of the protocols; HTTP/2 stays the default.
+                // In the order of the protocols; HTTP/1.1 is the default.
                 options: [
                   // A TLS connection per site connection: for networks
                   // that slow or cut long connections.

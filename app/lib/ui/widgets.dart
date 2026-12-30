@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -46,11 +48,14 @@ const warpOrange = Color(0xFFF38020);
 const downloadColor = Color(0xFF00A3A8);
 const uploadColor = Color(0xFF9CAF00);
 
+// Status palette. Values mirror the DayanVPN brand system (brand.dart);
+// they are repeated here as literals to avoid a circular import, since
+// brand.dart already depends on this file for languageFont().
 abstract final class StatusColors {
-  static const good = Color(0xFF22A06B);
-  static const busy = Color(0xFFE2A400);
-  static const bad = Color(0xFFE5484D);
-  static const idle = Color(0xFF8B8D98);
+  static const good = Color(0xFF16C7A8); // Dayan.statusConnected (teal)
+  static const busy = Color(0xFFFFB547); // Dayan.statusConnecting (amber)
+  static const bad = Color(0xFFFF5C7A); // Dayan.statusError (rose)
+  static const idle = Color(0xFF6E7BA8); // Dayan.statusIdle (slate)
 }
 
 /// How the app presents the engine state.
@@ -177,14 +182,16 @@ String locationName(AppLocalizations l, String code, String name) =>
     : countryName(l, code, name);
 
 /// The phone home's colors: a deep navy night and the state's light.
+// The phone's home palette. Values mirror the DayanVPN brand system
+// (brand.dart); repeated here as literals to avoid a circular import.
 abstract final class Midnight {
-  static const top = Color(0xFF141B3D);
-  static const bottom = Color(0xFF070A18);
-  static const connected = Color(0xFF10D9A0);
-  static const busy = Color(0xFFFFB547);
-  static const error = Color(0xFFFF5C7A);
-  static const idle = Color(0xFF7C83FF);
-  static const muted = Color(0xFF9AA3C7);
+  static const top = Color(0xFF0C1428); // Dayan.ink850
+  static const bottom = Color(0xFF080E1F); // Dayan.ink900
+  static const connected = Color(0xFF16C7A8); // Dayan.statusConnected
+  static const busy = Color(0xFFFFB547); // Dayan.statusConnecting
+  static const error = Color(0xFFFF5C7A); // Dayan.statusError
+  static const idle = Color(0xFF6E7BA8); // Dayan.statusIdle
+  static const muted = Color(0xFF9BA6C9); // Dayan.onInkMuted
 }
 
 /// A dark theme for the phone's home and its navigation bar, with the
@@ -608,16 +615,46 @@ class OwnTopBar extends InheritedWidget {
   bool updateShouldNotify(OwnTopBar oldWidget) => false;
 }
 
-/// A page's title; nothing when the page has its own top bar.
+/// A page's title and the DayanVPN wordmark; nothing when the page has its
+/// own top bar. The small eyebrow keeps the product identity present without
+/// competing with the localized page title.
 class PageTitle extends StatelessWidget {
   const PageTitle(this.text, {super.key});
 
   final String text;
 
   @override
-  Widget build(BuildContext context) => OwnTopBar.of(context)
-      ? const SizedBox.shrink()
-      : Text(text, style: Theme.of(context).textTheme.headlineSmall);
+  Widget build(BuildContext context) {
+    if (OwnTopBar.of(context)) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'DAYANVPN  /  BEYOND CONNECTION',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.4,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(text, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 4),
+        Container(
+          width: 44,
+          height: 2,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2E6BFF), Color(0xFF16C7A8)],
+            ),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// A titled card section.
@@ -923,6 +960,15 @@ Future<void> showLink(BuildContext context, String url) async {
 /// opens the release's file for this copy of the app ([downloadUrl]) as
 /// [openLink] does.
 Future<void> openDownload(BuildContext context, Release release) async {
+  final system = release.platform.isNotEmpty
+      ? release.platform
+      : Platform.operatingSystem;
+  if (system == 'android' || system == 'ios') {
+    // Mobile updates have their own verified installer/store path. In
+    // particular, never turn a signed artifact URL into a latest alias.
+    await Updates.update(release);
+    return;
+  }
   final url = await downloadUrl(release);
   if (context.mounted) await openLink(context, url);
 }

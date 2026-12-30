@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/term"
 
@@ -27,6 +28,7 @@ func main() {
 		fmt.Fprintln(out, "       dayan-vpn-core -tray [-data-dir DIR]")
 		fmt.Fprintln(out, "       dayan-vpn-core -app [-data-dir DIR] [-verbose]   (started by the desktop app)")
 		fmt.Fprintln(out, "       dayan-vpn-core -update -data-dir DIR   (a copy started by the app's core, to install an update)")
+		fmt.Fprintln(out, "       dayan-vpn-core -benchmark -data-dir DIR -speedtest PATH -speedtest-server-id ID")
 		fmt.Fprintln(out, "       dayan-vpn-core -add-account | -list-accounts | -panel [-data-dir DIR]")
 		fmt.Fprintln(out, "       dayan-vpn-core -setup-server USERNAME [-data-dir DIR]   (install.sh, new Linux servers)")
 		fmt.Fprintln(out)
@@ -42,6 +44,9 @@ func main() {
 		fmt.Fprintln(out, "a stop, 1 on an error, 2 on bad arguments, 3 when another copy already serves")
 		fmt.Fprintln(out, "the data folder, 4 when another program holds the dashboard address. On a")
 		fmt.Fprintln(out, "failure the first line on the standard error is \"app-error: <code> <detail>\".")
+		fmt.Fprintln(out, "-benchmark runs a controlled Windows H1/H2/direct Speedtest A/B against a running")
+		fmt.Fprintln(out, "desktop core (or starts one with -app). It requires an explicit data directory,")
+		fmt.Fprintln(out, "an exact proxy.server, TUN, and speedtest.exe; it restores the saved settings.")
 		fmt.Fprintln(out)
 		flag.PrintDefaults()
 	}
@@ -58,7 +63,30 @@ func main() {
 	plain := flag.Bool("plain", false, "Print the log instead of the status screen")
 	verbose := flag.Bool("verbose", false, "Log CONNECT destinations and debug lines regardless of the config")
 	checkQUIC := flag.Bool("check-quic", false, "Try QUIC (HTTP/3) handshakes to Mozilla's proxy servers and to well-known sites, print the results, then exit; tells whether this network lets HTTP/3 through")
+	benchmark := flag.Bool("benchmark", false, "Run the controlled Windows H1/H2/direct Speedtest A/B (requires -data-dir, -speedtest and -speedtest-server-id)")
+	speedtest := flag.String("speedtest", "", "Ookla speedtest.exe path for -benchmark")
+	speedtestServerID := flag.Int("speedtest-server-id", 0, "Fixed Ookla Speedtest server ID for -benchmark")
+	benchmarkTrials := flag.Int("benchmark-trials", 2, "Number of alternating H1/H2 pairs for -benchmark")
+	benchmarkInterval := flag.Duration("benchmark-interval", 5*time.Minute, "Delay between -benchmark measurements")
+	benchmarkSettle := flag.Duration("benchmark-settle", 30*time.Second, "Settling time after each -benchmark arm change")
+	benchmarkConnectTimeout := flag.Duration("benchmark-connect-timeout", 2*time.Minute, "Maximum wait for each -benchmark VPN arm")
+	benchmarkSpeedtestTimeout := flag.Duration("benchmark-speedtest-timeout", 5*time.Minute, "Maximum duration of one -benchmark Speedtest run")
+	benchmarkIPVersion := flag.String("benchmark-ip-version", "ipv4", "Fixed IP version for -benchmark: ipv4 or ipv6")
+	benchmarkOutput := flag.String("benchmark-output", "", "Directory for -benchmark raw results and reports (default: a temporary directory)")
 	flag.Parse()
+	if !*benchmark {
+		benchmarkFlag := false
+		flag.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "speedtest", "speedtest-server-id", "benchmark-trials", "benchmark-interval", "benchmark-settle", "benchmark-connect-timeout", "benchmark-speedtest-timeout", "benchmark-ip-version", "benchmark-output":
+				benchmarkFlag = true
+			}
+		})
+		if benchmarkFlag {
+			fmt.Fprintln(os.Stderr, "benchmark options require -benchmark")
+			os.Exit(2)
+		}
+	}
 	if *showVersion {
 		fmt.Println(version.Current)
 		return
@@ -87,6 +115,18 @@ func main() {
 		update:       *applyUpdate,
 		plain:        *plain,
 		verbose:      *verbose,
+		benchmark: benchmarkOptions{
+			enabled:          *benchmark,
+			speedtest:        *speedtest,
+			serverID:         *speedtestServerID,
+			trials:           *benchmarkTrials,
+			interval:         *benchmarkInterval,
+			settle:           *benchmarkSettle,
+			connectTimeout:   *benchmarkConnectTimeout,
+			speedtestTimeout: *benchmarkSpeedtestTimeout,
+			ipVersion:        *benchmarkIPVersion,
+			outputDir:        *benchmarkOutput,
+		},
 	}); err != nil {
 		logx.Error("%s", logx.Err(err))
 		if *app {
@@ -111,19 +151,23 @@ type commandOptions struct {
 	update       bool
 	plain        bool
 	verbose      bool
+	benchmark    benchmarkOptions
 }
 
 // runCommand runs the requested one-shot command, or the service when no
 // command is given.
 func runCommand(opts commandOptions) error {
 	commands := 0
-	for _, set := range []bool{opts.addAccount, opts.listAccounts, opts.status, opts.setLogin, opts.setupServer != "", opts.tray, opts.app, opts.update} {
+	for _, set := range []bool{opts.addAccount, opts.listAccounts, opts.status, opts.setLogin, opts.setupServer != "", opts.tray, opts.app, opts.update, opts.benchmark.enabled} {
 		if set {
 			commands++
 		}
 	}
 	if commands > 1 {
-		return errors.New("use only one of -add-account, -list-accounts, -status, -panel, -setup-server, -tray, -app, -update")
+		return errors.New("use only one of -add-account, -list-accounts, -status, -panel, -setup-server, -tray, -app, -update, -benchmark")
+	}
+	if opts.benchmark.enabled && strings.TrimSpace(opts.dataDir) == "" {
+		return errors.New("-benchmark requires an explicit -data-dir; the default data folder is not a safe benchmark target")
 	}
 	if opts.app && opts.plain {
 		return errors.New("-plain applies to the terminal; -app logs to the log file only")
@@ -143,6 +187,8 @@ func runCommand(opts commandOptions) error {
 		return runPanelLogin(paths)
 	case opts.setupServer != "":
 		return runSetupServer(paths, opts.setupServer)
+	case opts.benchmark.enabled:
+		return runBenchmark(paths, opts)
 	case opts.update:
 		// A copy of the core, started apart by the app's core: no console,
 		// and nobody reads its output.

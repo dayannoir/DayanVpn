@@ -1,0 +1,80 @@
+
+name: DayanVPN Go Tests
+
+# Automated Go test suite for the dayan-vpn-core and dayan-vpn-tun packages.
+# Runs on every push to main and every pull request targeting main, so a
+# regression in the core's proxy/SOCKS5/TUN logic is caught before it merges.
+# The existing Android and Windows build workflows are unaffected: this job
+# only compiles and tests the Go code, it does not produce platform artifacts.
+# On failure the failing test output is posted as a PR comment so the exact
+# errors are visible without opening the (large) run log.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.27.2
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: core/go.sum
+
+      - name: Show Go toolchain
+        run: go version
+
+      - name: Download Go module dependencies
+        working-directory: core
+        run: go mod download
+
+      - name: Run Go tests (core)
+        working-directory: core
+        id: gotest
+        # Capture full output; do not skip or filter failing tests.
+        run: |
+          go test ./... 2>&1 | tee /tmp/gotest.out
+          test_status=${PIPESTATUS[0]}
+          echo "exit=${test_status}" >> /tmp/gotest.out
+          # Propagate the real exit status so the step fails correctly.
+          exit "${test_status}"
+
+      - name: Post Go test failures as a PR comment
+        if: failure() && github.event.pull_request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let out = '';
+            try { out = fs.readFileSync('/tmp/gotest.out', 'utf8'); } catch (e) {}
+            // Keep the comment bounded: failure lines, panics, and the tail.
+            const lines = out.split('\n');
+            const keep = [];
+            for (const l of lines) {
+              if (/^(---|=== RUN|--- FAIL|--- PASS|FAIL|ok |PASS|panic|\s+.*_test\.go:\d+|.*\.go:\d+:)/.test(l)) {
+                keep.push(l);
+              }
+            }
+            const body = keep.length
+              ? keep.slice(0, 120).join('\n')
+              : out.slice(-3000);
+            const summary = '## ❌ Go tests failed\n\n```\n' + body + '\n```\n\n<sub>Full output in the run log.</sub>';
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.issue.number,
+              body: summary,
+            });

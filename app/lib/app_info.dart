@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'update_manifest.dart';
 import 'core/announcements.dart';
+import 'core/android_core.dart';
+import 'core/update_security.dart';
 
 export 'update_manifest.dart';
 
@@ -12,6 +14,36 @@ export 'update_manifest.dart';
 /// the build passes (scripts/build-*.ps1: --dart-define=APP_VERSION=1.1.0).
 /// "0.0.0" is a development build.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.0.0');
+
+/// The numeric build from pubspec.yaml (`version: 1.0.24+285`). Release
+/// scripts may pass it as APP_BUILD; zero means an unversioned development
+/// build.
+const appBuild = int.fromEnvironment('APP_BUILD', defaultValue: 0);
+
+/// The public half of the release signing key. It is not a private key and
+/// is empty until release infrastructure configures it. Rich manifests fail
+/// closed while this value is empty.
+const updatePublicKey = String.fromEnvironment(
+  'UPDATE_PUBLIC_KEY',
+  defaultValue: '',
+);
+
+/// Stable is the default channel; beta builds may select beta explicitly.
+const updateChannel = String.fromEnvironment(
+  'UPDATE_CHANNEL',
+  defaultValue: 'stable',
+);
+
+/// Official iOS distribution destinations. No URL is invented in source:
+/// both remain empty until the App Store/TestFlight owner supplies them.
+const appStoreUrl = String.fromEnvironment(
+  'APP_STORE_URL',
+  defaultValue: '',
+);
+const testFlightUrl = String.fromEnvironment(
+  'TESTFLIGHT_URL',
+  defaultValue: '',
+);
 
 /// The GitHub repository, "owner/name", for the source link and the update
 /// check.
@@ -40,6 +72,15 @@ String get updateServer =>
       RegExp(r'/+$'),
       '',
     );
+
+/// The configured iOS destination for [channel]. TestFlight is preferred for
+/// beta; App Store is preferred for stable. An empty result means updates are
+/// not configured and the UI must not invent a link.
+String iosUpdateDestination({String channel = updateChannel}) {
+  final primary = channel == 'beta' ? testFlightUrl : appStoreUrl;
+  final fallback = channel == 'beta' ? appStoreUrl : testFlightUrl;
+  return primary.isNotEmpty ? primary : fallback;
+}
 
 /// The name part of the Linux file for the processor in Dart's
 /// [platformVersion] ("... on "linux_arm64"") and the [packaging] (see
@@ -105,14 +146,25 @@ Future<Release?> checkForUpdate({
   String? updatesMirror,
   String? os,
   String current = appVersion,
+  int currentBuild = appBuild,
   UpdateCheck check = UpdateCheck.automatic,
+  String channel = updateChannel,
+  String publicKey = updatePublicKey,
+  String? architecture,
+  // Explicit destination for isolated tests. Production uses only the
+  // App Store/TestFlight values compiled into the app.
+  String? iosDestination,
   void Function(List<Announcement>)? onAnnouncements,
 }) async {
+  final system = os ?? Platform.operatingSystem;
+  final configuredIosDestination =
+      iosDestination ?? iosUpdateDestination(channel: channel);
   if (repo.isEmpty &&
       (manifestUrl ?? updateManifestUrl).isEmpty &&
       (updatesMirror ?? updateManifestMirror).isEmpty &&
       server == null &&
-      updateServer.isEmpty) {
+      updateServer.isEmpty &&
+      !(system == 'ios' && configuredIosDestination.isNotEmpty)) {
     return null;
   }
   final srv = server ?? updateServer;
@@ -124,7 +176,6 @@ Future<Release?> checkForUpdate({
   // that a failed check says so instead of only "unavailable".
   final offline = <Exception>[];
   try {
-    final system = os ?? Platform.operatingSystem;
     var metadata = await _updateMetadata(
       client,
       manifestUrl ?? (srv.isEmpty ? updateManifestUrl : '$srv/$updatesFile'),
@@ -133,6 +184,7 @@ Future<Release?> checkForUpdate({
       repo,
       check,
       current,
+      currentBuild,
       offline,
     );
     final mirror =
@@ -147,6 +199,7 @@ Future<Release?> checkForUpdate({
         repo,
         check,
         current,
+        currentBuild,
         offline,
       );
     }
@@ -155,11 +208,94 @@ Future<Release?> checkForUpdate({
         if (offline.isNotEmpty) throw offline.last;
         throw const HttpException('Android update metadata is unavailable');
       }
+      // iOS has no archive to discover through GitHub. Its update destination
+      // is build configuration, never a guessed release URL.
+      if (system == 'ios') return null;
       if (srv.isEmpty && repo.isEmpty) return null;
       return await _latestRelease(client, srv, repo, current, system);
     }
-    onAnnouncements?.call(metadata.announcements);
     final release = metadata.release;
+    final announcements = metadata.announcements;
+    var announced = false;
+    void announce() {
+      if (announced) return;
+      announced = true;
+      onAnnouncements?.call(announcements);
+    }
+    if (release.hasRichMetadata) {
+      await verifyReleaseMetadata(release, publicKey: publicKey);
+      // Announcements come from the same untrusted transport as the release.
+      // Do not show them when authentication of a rich offer fails.
+      announce();
+      if (release.channel != channel) {
+        return null;
+      }
+      if (release.minimumSupportedVersion.isNotEmpty &&
+          newerVersion(release.minimumSupportedVersion, current)) {
+        throw const UpdateMetadataException(
+          'This device must be upgraded to use the update service',
+        );
+      }
+      // The desktop core accepts only a newer semantic version. Numeric
+      // builds are used by the mobile installers, not to bypass that rule.
+      final mobile = system == 'android' || system == 'ios';
+      final newer = mobile
+          ? isNewerRelease(release, current, currentBuild: currentBuild)
+          : newerVersion(release.version, current);
+      if (!newer) return null;
+      if (release.platform.isNotEmpty && release.platform != system) {
+        throw const FormatException('Update release is for another system');
+      }
+      if (system == 'ios') {
+        final configured = iosDestination ??
+            iosUpdateDestination(channel: release.channel);
+        if (configured.isEmpty || !validHttpsUpdateUrl(configured)) {
+          throw const UpdateMetadataException(
+            'No configured App Store or TestFlight destination',
+          );
+        }
+        return release;
+      }
+      if (release.downloads.isEmpty) {
+        throw const FormatException('No update package for this system');
+      }
+      final cpu = system == 'android'
+          ? (architecture ?? await _androidAbi())
+          : Platform.version;
+      final asset = system == 'android'
+          ? androidArtifact(release, cpu)
+          : ownDownload(release.downloads, system, cpu);
+      if (asset == null) {
+        throw const FormatException('No update package for this system');
+      }
+      if (system == 'android') {
+        if (!validSha256(asset.sha256) ||
+            !validHttpsUpdateUrl(asset.url)) {
+          throw const UpdateMetadataException(
+            'Android update has no verified HTTPS artifact',
+          );
+        }
+      } else if (!validUpdateUrl(release.checksumsUrl) ||
+          !validUpdateUrl(release.signatureUrl)) {
+        // The desktop core authenticates these bytes with its existing
+        // signed checksum list; do not silently bypass that requirement.
+        throw const FormatException(
+          'Desktop update has no signed checksum list',
+        );
+      }
+      if (!await _published(client, asset.url)) {
+        throw HttpException('version ${release.version} is not published yet');
+      }
+      return release;
+    }
+    announce();
+    if (system == 'ios') {
+      if (!newerVersion(release.version, current)) return null;
+      return configuredIosDestination.isEmpty ||
+              !validHttpsUpdateUrl(configuredIosDestination)
+          ? null
+          : release;
+    }
     if (!newerVersion(release.version, current)) return null;
     if (release.downloads.isNotEmpty) {
       final asset = ownDownload(release.downloads, system, Platform.version);
@@ -186,11 +322,34 @@ Future<Release?> checkForUpdate({
   }
 }
 
+Future<String> _androidAbi() async {
+  try {
+    return await AndroidCore.abi();
+  } on Exception {
+    return '';
+  }
+}
+
 /// [os]'s version in [updates], the decoded [updatesFile]:
 /// "major.minor.patch", else null.
 String? versionFor(Object? updates, String os) {
   final v = updates is Map<String, Object?> ? updates[os] : null;
   return v is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(v) ? v : null;
+}
+
+bool _directRichFields(Object? value) => hasRichManifestFields(value);
+
+/// Whether a record contains rich fields, including fields inherited from a
+/// compact manifest's shared release entry. A malformed rich record is not
+/// equivalent to an absent legacy record and must not trigger a mirror.
+bool _richRecord(Object? value, Map<String, Object?>? releases) {
+  if (value is! Map) return false;
+  if (_directRichFields(value)) return true;
+  final version = value['version'];
+  if (version is String && releases != null && _directRichFields(releases[version])) {
+    return true;
+  }
+  return ['stable', 'latest'].any((channel) => _richRecord(value[channel], releases));
 }
 
 /// The platform's rich manifest record or a legacy version-only offer;
@@ -203,6 +362,7 @@ Future<({Release release, List<Announcement> announcements})?> _updateMetadata(
   String repo,
   UpdateCheck check,
   String current,
+  int currentBuild,
   List<Exception> offline,
 ) async {
   try {
@@ -216,14 +376,28 @@ Future<({Release release, List<Announcement> announcements})?> _updateMetadata(
       if (json.containsKey('releases') && releases is! Map<String, Object?>) {
         return null;
       }
+      final sharedReleases = releases as Map<String, Object?>?;
       final release = releaseForCheck(
         platforms[os],
         os: os,
         current: current,
+        currentBuild: currentBuild,
         check: check,
-        releases: releases as Map<String, Object?>?,
+        releases: sharedReleases,
       );
-      return release != null && release.downloads.isNotEmpty
+      final platformRecord = platforms[os];
+      final channelled = platformRecord is Map &&
+          (platformRecord.containsKey('stable') ||
+              platformRecord.containsKey('latest'));
+      final richRecord = _richRecord(platformRecord, sharedReleases);
+      if (richRecord &&
+          (release == null ||
+              (!channelled && !release.hasRichMetadata) ||
+              (release.downloads.isEmpty && os != 'ios'))) {
+        throw const UpdateMetadataException('Invalid rich update metadata');
+      }
+      return release != null &&
+              (release.downloads.isNotEmpty || os == 'ios')
           ? (
               release: release.withMirrors(
                 downloadMirrors(json['download_mirrors']),
@@ -239,6 +413,8 @@ Future<({Release release, List<Announcement> announcements})?> _updateMetadata(
       release: Release(version, '$base/releases/tag/v$version'),
       announcements: <Announcement>[],
     );
+  } on UpdateMetadataException {
+    rethrow;
   } on Exception catch (e) {
     if (isNetworkError(e)) offline.add(e);
     return null;

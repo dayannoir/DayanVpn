@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -37,7 +38,8 @@ func TestLoadCreatesDefaultConfig(t *testing.T) {
 
 func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
-	if err := os.WriteFile(path, []byte(`{"proxy":{"listen":"127.0.0.1:2080","country":"DE"},"accounts":{"switch_threshold_percent":80}}`), 0o600); err != nil {
+	body := fmt.Sprintf(`{"version":%d,"proxy":{"listen":"127.0.0.1:2080","country":"DE"},"accounts":{"switch_threshold_percent":80}}`, CurrentVersion)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, err := Load(path)
@@ -47,7 +49,7 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	if cfg.Proxy.Listen != "127.0.0.1:2080" || cfg.Proxy.Country != "DE" || cfg.Accounts.SwitchThresholdPercent != 80 {
 		t.Fatalf("explicit values not applied: %+v", cfg)
 	}
-	if cfg.Proxy.Transport != "h2" {
+	if cfg.Proxy.Transport != "h1" {
 		t.Fatalf("defaults not kept for omitted fields: %+v", cfg)
 	}
 	if cfg.SystemProxy.Mode != SystemProxyClear {
@@ -58,6 +60,72 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	}
 	if len(cfg.DNS.Servers) != len(DefaultDNSServers) || !cfg.DNS.FallbackToSystem {
 		t.Fatalf("a config without a dns section must use the system resolver with fallback: %+v", cfg.DNS)
+	}
+}
+
+// Version 3 changes the default for new files only. An old file that
+// omitted transport used the old HTTP/2 default; an old serialized HTTP/2
+// value is preserved because the old Save method did not record whether it
+// was a default or an explicit choice. Current files that omit transport
+// use HTTP/1.1.
+func TestLoadMigratesTransportAndVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		body           string
+		want           string
+		omitSerialized bool
+	}{
+		{name: "old serialized HTTP/2", body: `{"version":2,"proxy":{"transport":"h2"}}`, want: "h2"},
+		{name: "old HTTP/3 choice", body: `{"version":2,"proxy":{"transport":"h3"}}`, want: "h3"},
+		{name: "old HTTP/1.1 choice", body: `{"version":2,"proxy":{"transport":"h1"}}`, want: "h1"},
+		{name: "old omitted transport", body: `{"version":2,"proxy":{}}`, want: "h2"},
+		{name: "old file without version or transport", body: `{"proxy":{}}`, want: "h2"},
+		{name: "current HTTP/2 choice", body: fmt.Sprintf(`{"version":%d,"proxy":{"transport":"h2"}}`, CurrentVersion), want: "h2"},
+		{name: "current omitted transport", body: fmt.Sprintf(`{"version":%d,"proxy":{}}`, CurrentVersion), want: "h1", omitSerialized: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), FileName)
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, created, err := Load(path)
+			if err != nil || created {
+				t.Fatalf("Load: created=%v err=%v", created, err)
+			}
+			if cfg.Proxy.Transport != tc.want || cfg.Version != CurrentVersion {
+				t.Fatalf("loaded transport=%q version=%d, want %q and %d", cfg.Proxy.Transport, cfg.Version, tc.want, CurrentVersion)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved Config
+			if err := json.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved.Version != CurrentVersion || (!tc.omitSerialized && saved.Proxy.Transport != tc.want) {
+				t.Fatalf("saved transport=%q version=%d, want %q and %d", saved.Proxy.Transport, saved.Version, tc.want, CurrentVersion)
+			}
+			// Check the serialized value too: preserving the decoded value is
+			// not enough if Save were to rewrite it during migration.
+			var raw struct {
+				Proxy map[string]json.RawMessage `json:"proxy"`
+			}
+			if err := json.Unmarshal(data, &raw); err != nil {
+				t.Fatal(err)
+			}
+			got, present := raw.Proxy["transport"]
+			if tc.omitSerialized && present {
+				t.Fatalf("current omitted transport was serialized as %s", got)
+			}
+			if !tc.omitSerialized && string(got) != fmt.Sprintf("%q", tc.want) {
+				t.Fatalf("serialized transport=%s, want %q", got, tc.want)
+			}
+			again, created, err := Load(path)
+			if err != nil || created || again.Proxy.Transport != tc.want || again.Version != CurrentVersion {
+				t.Fatalf("second Load: created=%v transport=%q version=%d err=%v", created, again.Proxy.Transport, again.Version, err)
+			}
+		})
 	}
 }
 
@@ -673,7 +741,7 @@ func TestResetConnection(t *testing.T) {
 
 	got := ResetConnection(cfg)
 	def := Default()
-	if got.Proxy.Transport != "h2" || got.Proxy.IPVersion != "auto" {
+	if got.Proxy.Transport != "h1" || got.Proxy.IPVersion != "auto" {
 		t.Fatalf("proxy: %+v", got.Proxy)
 	}
 	if got.Network.HelloSplit != def.Network.HelloSplit || !got.Network.SharedRelayEnabled ||

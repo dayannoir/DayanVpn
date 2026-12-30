@@ -22,12 +22,14 @@ param([string]$AppVersion)
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$match = Select-String -Path "$root\app\pubspec.yaml" -Pattern '^version:\s*(\d+\.\d+\.\d+)'
-if (-not $match) { throw 'No version in app\pubspec.yaml' }
+$match = Select-String -Path "$root\app\pubspec.yaml" -Pattern '^version:\s*(\d+\.\d+\.\d+)\+(\d+)'
+if (-not $match) { throw 'No version and build in app\pubspec.yaml' }
 $version = $match.Matches[0].Groups[1].Value
+$build = $match.Matches[0].Groups[2].Value
 if ($AppVersion) { $version = $AppVersion }
 $out = "$root\dist\DayanVPN-$version"
 if (Test-Path $out) { throw "$out already exists; bump the version in app\pubspec.yaml" }
+$public = & "$PSScriptRoot\signing-key.ps1"
 
 # Inno Setup's compiler: ISCC on the PATH, else its usual places.
 $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
@@ -51,7 +53,18 @@ try {
     flutter pub get --offline
     if ($LASTEXITCODE -ne 0) { flutter pub get }
     if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed' }
-    flutter build windows --release --no-pub --dart-define=APP_VERSION=$version
+    $dartDefines = @(
+        "--dart-define=APP_VERSION=$version",
+        "--dart-define=APP_BUILD=$build"
+    )
+    foreach ($name in 'UPDATE_PUBLIC_KEY', 'UPDATE_CHANNEL', 'APP_STORE_URL', 'TESTFLIGHT_URL', 'UPDATE_MANIFEST_URL', 'UPDATE_MANIFEST_MIRROR') {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if (-not [string]::IsNullOrEmpty($value)) { $dartDefines += "--dart-define=$name=$value" }
+    }
+    if ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('UPDATE_PUBLIC_KEY')) -and $public) {
+        $dartDefines += "--dart-define=UPDATE_PUBLIC_KEY=$public"
+    }
+    flutter build windows --release --no-pub @dartDefines
     if ($LASTEXITCODE -ne 0) { throw 'flutter build failed' }
 } finally { Pop-Location }
 
@@ -64,7 +77,6 @@ if (-not (Test-Path "$out\d3dcompiler_47.dll")) {
     throw 'd3dcompiler_47.dll is not in the build: install the Windows SDK (Visual Studio Installer, C++ desktop development)'
 }
 
-$public = & "$PSScriptRoot\signing-key.ps1"
 Push-Location "$root\core"
 try {
     # The executable's icon and version information (Windows resources).

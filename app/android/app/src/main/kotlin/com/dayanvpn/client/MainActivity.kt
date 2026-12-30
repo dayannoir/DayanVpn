@@ -257,6 +257,7 @@ class MainActivity : FlutterActivity() {
                 }
                 // The phone's main processor type (arm64-v8a, armeabi-v7a, ...).
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+                "installApk" -> installApk(call.arguments as? Map<*, *>, result)
                 "isTv" -> result.success(isTv(resources.configuration))
                 "routingCountries" -> inBackground(result) { routingCountries() }
                 "openUrl" -> {
@@ -278,6 +279,53 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 else -> result.notImplemented()
+            }
+        }
+    }
+
+    /** Downloads and authenticates off the UI thread, then opens the system
+     * installer on the main thread. The method result means the verified file
+     * was handed to Android, not that Android has finished installing it. */
+    private fun installApk(args: Map<*, *>?, result: Result) {
+        val activity = this
+        val url = args?.get("url") as? String ?: ""
+        val sha256 = args?.get("sha256") as? String ?: ""
+        val certificate = args?.get("certificateSha256") as? String ?: ""
+        val expectedPackage = args?.get("expectedPackage") as? String ?: ""
+        val expectedVersion = args?.get("expectedVersion") as? String ?: ""
+        val expectedBuild = (args?.get("expectedBuild") as? Number)?.toInt() ?: 0
+        worker.execute {
+            try {
+                val apk = ApkInstaller.downloadAndVerify(
+                    activity,
+                    url,
+                    sha256,
+                    certificate,
+                    expectedPackage,
+                    expectedVersion,
+                    expectedBuild,
+                )
+                main.post {
+                    try {
+                        ApkInstaller.openInstaller(activity, apk)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        apk.delete()
+                        result.error(
+                            "install_failed",
+                            e.message ?: "Android could not open the installer",
+                            null,
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                main.post {
+                    result.error(
+                        "install_failed",
+                        e.message ?: "the update APK could not be verified",
+                        null,
+                    )
+                }
             }
         }
     }

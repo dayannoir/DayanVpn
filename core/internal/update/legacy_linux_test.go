@@ -11,9 +11,10 @@ import (
 // real file under an old name stays.
 func TestMigrateFixesTheMenuEntryAndRemovesTheLinks(t *testing.T) {
 	app := t.TempDir()
+	newExe := linuxPackage.app
 	os.MkdirAll(filepath.Join(app, "core"), 0o755)
-	os.WriteFile(filepath.Join(app, "arman-vpn"), []byte("app"), 0o755)
-	os.Symlink("arman-vpn", filepath.Join(app, "firefox-vpn"))
+	os.WriteFile(filepath.Join(app, newExe), []byte("app"), 0o755)
+	os.Symlink(newExe, filepath.Join(app, "firefox-vpn"))
 	os.Symlink("dayan-vpn-core", filepath.Join(app, "core", "firefox-vpn-core"))
 	entry := filepath.Join(t.TempDir(), "com.arman.firefoxvpn.desktop")
 	old := desktopFile
@@ -25,7 +26,7 @@ func TestMigrateFixesTheMenuEntryAndRemovesTheLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(entry)
-	want := "[Desktop Entry]\nName=DayanVPN\nExec=\"" + filepath.Join(app, "arman-vpn") + "\"\nIcon=" + app + "/data/app_icon.png\n"
+	want := "[Desktop Entry]\nName=DayanVPN\nExec=\"" + filepath.Join(app, newExe) + "\"\nIcon=" + app + "/data/app_icon.png\n"
 	if string(data) != want {
 		t.Fatalf("entry:\n%s\nwant:\n%s", data, want)
 	}

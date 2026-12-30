@@ -11,6 +11,13 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 90
+    env:
+      UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+      UPDATE_CHANNEL: ${{ vars.UPDATE_CHANNEL }}
+      APP_STORE_URL: ${{ vars.APP_STORE_URL }}
+      TESTFLIGHT_URL: ${{ vars.TESTFLIGHT_URL }}
+      UPDATE_MANIFEST_URL: ${{ vars.UPDATE_MANIFEST_URL }}
+      UPDATE_MANIFEST_MIRROR: ${{ vars.UPDATE_MANIFEST_MIRROR }}
 
     steps:
       - name: Checkout source

@@ -10,18 +10,32 @@ import (
 	"golang.org/x/net/http2"
 )
 
-// The user's transport first, then HTTP/2 and HTTP/1.1; HTTP/3 only when
-// chosen.
+// The user's transport first, then the others; HTTP/3 only when chosen.
+// With no transport chosen, HTTP/1.1 leads as the default for new configs.
+// The order says nothing about relative throughput; that needs a benchmark.
 func TestTransportOrder(t *testing.T) {
 	for preferred, want := range map[string][]string{
 		"h1": {"h1", "h2"},
 		"h2": {"h2", "h1"},
 		"h3": {"h3", "h2", "h1"},
-		"":   {"h2", "h1"},
+		"":   {"h1", "h2"},
 	} {
 		if got := TransportOrder(preferred); !reflect.DeepEqual(got, want) {
 			t.Fatalf("%q: %v", preferred, got)
 		}
+	}
+}
+
+// A controller with no transport configured defaults to HTTP/1.1; a nil
+// state reports the same default.
+func TestTransportDefaultIsH1(t *testing.T) {
+	s := newTransportState(nil)
+	if s.current() != TransportH1 {
+		t.Fatalf("default transport %s, want %s", s.current(), TransportH1)
+	}
+	var nilState *transportState
+	if nilState.current() != TransportH1 {
+		t.Fatalf("nil transport state %s, want %s", nilState.current(), TransportH1)
 	}
 }
 

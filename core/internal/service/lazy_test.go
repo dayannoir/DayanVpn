@@ -63,17 +63,17 @@ func lazyPassToken() string {
 	return "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".local-only"
 }
 
-// newLazyFixture starts the fixture upstream (HTTP/2 CONNECT over TLS that
-// the upstream sessions trust through proxy.SetUpstreamRoots) and installs
-// the control plane. Call it after creating the daemon: loading the config
-// resets the control-plane transport.
+// newLazyFixture starts the fixture upstream (HTTP/1.1 and HTTP/2 CONNECT
+// over TLS that the upstream sessions trust through proxy.SetUpstreamRoots)
+// and installs the control plane. Call it after creating the daemon: loading
+// the config resets the control-plane transport.
 func newLazyFixture(t *testing.T) *lazyFixture {
 	t.Helper()
 	f := &lazyFixture{}
 	pass := lazyPassToken()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodConnect || r.ProtoMajor != 2 {
-			http.Error(w, "CONNECT over HTTP/2 only", http.StatusBadRequest)
+		if r.Method != http.MethodConnect {
+			http.Error(w, "CONNECT only", http.StatusBadRequest)
 			return
 		}
 		f.connects.Add(1)
@@ -84,6 +84,36 @@ func newLazyFixture(t *testing.T) *lazyFixture {
 		if r.Host != lazyEchoTarget {
 			// Neither a rebuild nor a failure count (not 502, 401, 403, 407).
 			http.Error(w, "fixture reaches no other destination", http.StatusServiceUnavailable)
+			return
+		}
+		if r.ProtoMajor == 1 {
+			// An HTTP/1.1 CONNECT tunnel takes over the connection. In
+			// particular, do not try to use r.Body as an HTTP/2 stream here:
+			// the client sends its echo bytes after the 200 response.
+			hijacker, ok := w.(http.Hijacker)
+			if !ok {
+				http.Error(w, "HTTP/1.1 hijacking unavailable", http.StatusInternalServerError)
+				return
+			}
+			conn, rw, err := hijacker.Hijack()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			if _, err := rw.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+				return
+			}
+			if err := rw.Flush(); err != nil {
+				return
+			}
+			// rw includes bytes the client may already have sent after the
+			// request headers. Copying it to conn echoes those bytes and all
+			// subsequent tunnel traffic without contacting a real target.
+			_, _ = io.Copy(conn, rw)
+			return
+		}
+		if r.ProtoMajor != 2 {
+			http.Error(w, "CONNECT over HTTP/1.1 or HTTP/2 only", http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusOK)

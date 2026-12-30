@@ -79,7 +79,7 @@ func settingsSummary(cfg config.Config) string {
 		" warp=%s warp_sni=%s warp_ip=%s warp_endpoint=%s warp_way=%s warp_scan=%s warp_mtu=%s warp_fingerprint=%s warp_transport=%s warp_noize=%s"+
 		" upstream_proxy=%s dns=%s dns_fallback=%s routing=%s mode=%s mtu=%d quic=%s",
 		orDefault(cfg.Proxy.Country, "auto"),
-		orDefault(cfg.Proxy.Transport, "h2"),
+		orDefault(cfg.Proxy.Transport, "h1"),
 		orDefault(cfg.Proxy.IPVersion, "auto"),
 		orDefault(n.HelloSplit, "off"),
 		onOff(strings.TrimSpace(n.Edge) != ""),
