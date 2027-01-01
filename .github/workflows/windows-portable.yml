@@ -153,7 +153,27 @@ jobs:
 
       - name: Build portable application
         shell: pwsh
-        run: ./scripts/build-windows-portable.ps1 -WebView2RuntimePath $env:WEBVIEW2_FIXED_RUNTIME
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $log = 'dist\portable-build.log'
+          try {
+            & ./scripts/build-windows-portable.ps1 -WebView2RuntimePath $env:WEBVIEW2_FIXED_RUNTIME *>&1 |
+              Tee-Object -FilePath $log
+            if ($LASTEXITCODE -ne 0) { throw "Portable builder exited with $LASTEXITCODE" }
+          } catch {
+            $_ | Out-File -FilePath $log -Append
+            throw
+          }
+
+      - name: Upload portable build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DayanVPN-Windows-portable-diagnostics
+          path: dist/portable-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Check Windows core and TUN executables
         shell: pwsh

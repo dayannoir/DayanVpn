@@ -33,6 +33,7 @@ $public = (& "$PSScriptRoot\signing-key.ps1")
 if ($null -eq $public) { $public = '' }
 $public = "$public".Trim()
 
+Write-Host 'Portable: resolving Flutter packages and building the Windows release'
 Push-Location "$root\app"
 $oldPortableWebView2 = $env:DAYN_VPN_PORTABLE_WEBVIEW2
 $env:DAYN_VPN_PORTABLE_WEBVIEW2 = '1'
@@ -76,6 +77,7 @@ if (Test-Path $assets) {
     Copy-Item $assets $stagedAssets -Recurse
 }
 
+Write-Host 'Portable: staging the Flutter release and dynamic WebView2 loader'
 # The dynamic WebView2 loader is a runtime discovery dependency. Find the
 # x64 copy produced by the plugin/NuGet build and place it beside the runner.
 $loader = $null
@@ -93,6 +95,7 @@ if (-not $loader -or -not (Test-Path $loader)) {
 }
 Copy-Item $loader "$app\WebView2Loader.dll" -Force
 
+Write-Host 'Portable: staging and checking the fixed WebView2 runtime'
 # The caller supplies a Fixed Version runtime extracted from Microsoft's CAB.
 # Do not auto-discover an Evergreen installation here: copying that folder does
 # not make a self-contained fixed-version package. The workflow sets
@@ -174,6 +177,7 @@ foreach ($name in $required) {
 }
 if (-not (Test-Path "$app\data\flutter_assets")) { throw 'Portable payload is missing Flutter assets' }
 
+Write-Host 'Portable: building the Go core and TUN service'
 New-Item -ItemType Directory -Force "$app\core" | Out-Null
 $oldGoos, $oldGoarch, $oldCgo = $env:GOOS, $env:GOARCH, $env:CGO_ENABLED
 Push-Location "$root\core"
@@ -214,6 +218,7 @@ try {
 $warpEngine = "$root\third_party\aether\windows-x64\aether.exe"
 if (Test-Path $warpEngine) { Copy-Item $warpEngine "$app\core\aether.exe" -Force }
 
+Write-Host 'Portable: creating and checking the ZIP archive'
 # Create one archive with a single application root and inspect its entries.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($packageRoot, $zip)
