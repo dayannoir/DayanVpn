@@ -1,0 +1,189 @@
+name: DayanVPN Windows Portable
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+      UPDATE_CHANNEL: ${{ vars.UPDATE_CHANNEL }}
+      APP_STORE_URL: ${{ vars.APP_STORE_URL }}
+      TESTFLIGHT_URL: ${{ vars.TESTFLIGHT_URL }}
+      UPDATE_MANIFEST_URL: ${{ vars.UPDATE_MANIFEST_URL }}
+      UPDATE_MANIFEST_MIRROR: ${{ vars.UPDATE_MANIFEST_MIRROR }}
+      DAYANVPN_SIGNING_KEY: ${{ secrets.DAYANVPN_SIGNING_KEY }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter and Dart
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: core/go.sum
+
+      - name: Install and configure MSVC and Windows SDK
+        shell: pwsh
+        run: |
+          $vsInstaller = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+          $vsSetup = Join-Path (Split-Path $vsInstaller) 'setup.exe'
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vsWhere) -or
+              (-not (Test-Path $vsInstaller) -and -not (Test-Path $vsSetup))) {
+            throw 'Visual Studio Installer is missing from the Windows runner'
+          }
+          $installPath = & $vsWhere -products * -requires Microsoft.Component.MSBuild -property installationPath | Select-Object -First 1
+          if ([string]::IsNullOrWhiteSpace($installPath)) {
+            winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+            if ($LASTEXITCODE -ne 0) { throw 'Visual Studio Build Tools installation failed' }
+            $installPath = & $vsWhere -products * -requires Microsoft.Component.MSBuild -property installationPath | Select-Object -First 1
+          }
+          if ([string]::IsNullOrWhiteSpace($installPath)) { throw 'No Visual Studio installation with MSBuild was found' }
+          $vsModify = if (Test-Path $vsSetup) { $vsSetup } else { $vsInstaller }
+
+          # Modify the existing instance (or the fallback installation) and
+          # wait for completion. NativeDesktop includes MSVC; recommended
+          # components include the Windows SDK used by Flutter and WebView2.
+          $arguments = @(
+            'modify', '--installPath', $installPath,
+            '--add', 'Microsoft.VisualStudio.Workload.NativeDesktop',
+            '--includeRecommended', '--quiet', '--norestart'
+          )
+          # setup.exe does not support the bootstrapper-only --wait option.
+          # Start-Process waits for the modify process; the checks below also
+          # wait for an installer that finishes its work asynchronously.
+          # Start-Process joins an argument array with spaces; quote each
+          # item so an installation path containing "Program Files" survives.
+          $quotedArguments = $arguments | ForEach-Object { '"' + $_ + '"' }
+          $process = Start-Process -FilePath $vsModify -ArgumentList $quotedArguments -Wait -PassThru
+          if ($process.ExitCode -notin @(0, 3010)) {
+            throw "Visual Studio Installer exited with $($process.ExitCode)"
+          }
+
+          $d3dCompiler = "${env:ProgramFiles(x86)}\Windows Kits\10\Redist\D3D\x64\d3dcompiler_47.dll"
+          $cl = $null
+          $ready = $false
+          for ($attempt = 0; $attempt -lt 60; $attempt++) {
+            $cl = Get-ChildItem (Join-Path $installPath 'VC\Tools\MSVC') -Recurse -Filter cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($cl -and (Test-Path $d3dCompiler)) {
+              $ready = $true
+              break
+            }
+            Start-Sleep -Seconds 5
+          }
+          if (-not $ready) { throw 'MSVC or the Windows SDK DirectX runtime was not installed' }
+          Write-Host "Visual Studio: $installPath"
+          Write-Host "MSVC: $($cl.FullName)"
+
+      - name: Configure MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Download fixed WebView2 Runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Microsoft's catalog is the source of the download URL. Pin both the
+          # version and digest so a catalog update cannot silently change the
+          # runtime shipped in this artifact.
+          $version = '159.0.4402.78'
+          $expectedSha256 = 'd54077f554cd2c9091184320396a4264dc21507c21c5985b487287ab9840682a'
+          $catalog = Invoke-RestMethod -Uri 'https://developer.microsoft.com/microsoft-edge/api/webview2'
+          $release = $catalog | Where-Object { $_.version -eq $version } | Select-Object -First 1
+          if ($null -eq $release) { throw "WebView2 fixed runtime $version is no longer in Microsoft's catalog" }
+          $build = $release.builds | Where-Object { $_.architecture -eq 'x64' } | Select-Object -First 1
+          if ($null -eq $build -or $build.url -notlike 'https://msedge.sf.dl.delivery.mp.microsoft.com/*') {
+            throw 'Microsoft did not provide the expected official x64 fixed-runtime URL'
+          }
+          $cab = Join-Path $env:RUNNER_TEMP "Microsoft.WebView2.FixedVersionRuntime.$version.x64.cab"
+          Invoke-WebRequest -Uri $build.url -OutFile $cab -UseBasicParsing -TimeoutSec 600
+          $actualSha256 = (Get-FileHash -LiteralPath $cab -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "Fixed WebView2 CAB SHA-256 mismatch: $actualSha256"
+          }
+          $extract = Join-Path $env:RUNNER_TEMP 'dayan-webview2-fixed'
+          if (Test-Path $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
+          New-Item -ItemType Directory -Force $extract | Out-Null
+          # expand preserves the CAB's folder structure; File Explorer extraction
+          # is not a supported way to deploy this runtime.
+          & expand.exe $cab -F:* $extract
+          if ($LASTEXITCODE -ne 0) { throw "expand.exe failed with $LASTEXITCODE" }
+          $browser = Get-ChildItem -LiteralPath $extract -Filter 'msedgewebview2.exe' -Recurse -File |
+            Select-Object -First 1
+          if (-not $browser) { throw 'The fixed WebView2 CAB did not contain msedgewebview2.exe' }
+          $runtime = $browser.DirectoryName
+          $versionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($browser.FullName)
+          if ($versionInfo.FileVersion -notlike "$version*") {
+            throw "Unexpected fixed WebView2 browser version: $($versionInfo.FileVersion)"
+          }
+          $env:WEBVIEW2_FIXED_RUNTIME = $runtime
+          "WEBVIEW2_FIXED_RUNTIME=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Verified fixed WebView2 $version at $runtime (SHA-256 $actualSha256)"
+
+      - name: Check Flutter Windows toolchain
+        shell: pwsh
+        run: |
+          flutter --version
+          dart --version
+          go version
+          $devices = flutter devices
+          if ($LASTEXITCODE -ne 0 -or "$devices" -notmatch 'windows') {
+            throw 'Flutter did not detect a Windows target'
+          }
+
+      - name: Build portable application
+        shell: pwsh
+        run: ./scripts/build-windows-portable.ps1 -WebView2RuntimePath $env:WEBVIEW2_FIXED_RUNTIME
+
+      - name: Check Windows core and TUN executables
+        shell: pwsh
+        run: |
+          $zip = Get-Item 'dist\DayanVPN-*-Windows-x64.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'Portable ZIP was not produced' }
+          $check = Join-Path $env:RUNNER_TEMP 'dayan-portable-check'
+          if (Test-Path $check) { Remove-Item -LiteralPath $check -Recurse -Force }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $check)
+          $runtime = Join-Path $check 'DayanVPN\webview2'
+          $browser = Join-Path $runtime 'msedgewebview2.exe'
+          if (-not (Test-Path -LiteralPath $browser)) { throw 'ZIP is missing the fixed WebView2 browser' }
+          $browserInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($browser)
+          if ($browserInfo.FileVersion -notlike '159.0.4402.78*') {
+            throw "ZIP contains an unexpected WebView2 runtime: $($browserInfo.FileVersion)"
+          }
+          # Exercise the same additive deployment grants on the extracted copy.
+          # The app repeats them on a user's machine because ZIP entries do not
+          # carry ACLs; a denied grant selects the installed-runtime fallback.
+          foreach ($sid in 'S-1-15-2-1', 'S-1-15-2-2') {
+            & icacls.exe $runtime /grant "*$sid:(OI)(CI)(RX)" 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not validate $sid ACLs on the extracted runtime" }
+          }
+          $core = Join-Path $check 'DayanVPN\core\dayan-vpn-core.exe'
+          $tun = Join-Path $check 'DayanVPN\core\dayan-vpn-tun.exe'
+          $coreProcess = Start-Process -FilePath $core -ArgumentList '-version' -Wait -PassThru -NoNewWindow
+          if ($coreProcess.ExitCode -ne 0) { throw "Core -version exited with $($coreProcess.ExitCode)" }
+          $tunProcess = Start-Process -FilePath $tun -ArgumentList '-version' -Wait -PassThru -NoNewWindow
+          if ($tunProcess.ExitCode -ne 0) { throw "TUN -version exited with $($tunProcess.ExitCode)" }
+          Write-Host 'Windows core and TUN executables started successfully'
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DayanVPN-Windows-portable-x64
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14

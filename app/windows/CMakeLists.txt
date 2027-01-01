@@ -62,6 +62,18 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# The portable builder opts in to WebView2Loader.dll beside the runner. The
+# NuGet targets read this as an MSBuild project property; a plain CMake
+# variable would not select the dynamic loader for the plugin target. Normal
+# and installer builds keep their existing configuration.
+if(DEFINED ENV{DAYN_VPN_PORTABLE_WEBVIEW2})
+  if(NOT TARGET webview_windows_plugin)
+    message(FATAL_ERROR "The portable Windows build requires webview_windows_plugin")
+  endif()
+  set_target_properties(webview_windows_plugin PROPERTIES
+    VS_GLOBAL_WebView2LoaderPreference "Dynamic")
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can

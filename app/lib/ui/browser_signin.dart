@@ -22,6 +22,60 @@ import 'widgets.dart';
 bool get browserSignInSupported =>
     Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
+/// Returns the fixed WebView2 runtime shipped beside a portable executable,
+/// or null when the app should use the runtime installed on the machine.
+/// The portable marker distinguishes a portable copy from an installed one;
+/// the browser executable check prevents an incomplete copied folder from
+/// silently selecting a different runtime.
+String? portableWebView2RuntimePath(String executablePath) {
+  final appDirectory = File(executablePath).parent;
+  final separator = Platform.pathSeparator;
+  final marker = File(
+    '${appDirectory.path}${separator}${CoreLocator.portableMarker}',
+  );
+  if (!marker.existsSync()) return null;
+  final runtime = Directory('${appDirectory.path}${separator}webview2');
+  // Fixed Version cannot run from a network/UNC location. Use the installed
+  // runtime instead of attempting to grant permissions on a remote share.
+  if (runtime.path.startsWith(r'\\')) return null;
+  final browser = File('${runtime.path}${separator}msedgewebview2.exe');
+  return browser.existsSync() ? runtime.path : null;
+}
+
+typedef WebView2AclRunner = Future<int> Function(
+  String executable, List<String> arguments,
+);
+
+Future<int> _runWebView2Acl(String executable, List<String> arguments) async =>
+    (await Process.run(executable, arguments)).exitCode;
+
+/// Selects the bundled fixed runtime only when Windows can grant the two
+/// AppContainer read/execute ACLs required by current WebView2 releases.
+/// Returns null for an installed app, an incomplete runtime, a network path,
+/// or a denied grant so the caller can use the installed runtime instead.
+/// The grants are additive: existing permissions and the sandbox stay intact.
+Future<String?> preparePortableWebView2Runtime(
+  String executablePath, {
+  WebView2AclRunner? runAcl,
+}) async {
+  final runtime = portableWebView2RuntimePath(executablePath);
+  if (runtime == null) return null;
+  final run = runAcl ?? _runWebView2Acl;
+  for (final sid in const <String>['S-1-15-2-1', 'S-1-15-2-2']) {
+    try {
+      final exitCode = await run('icacls.exe', <String>[
+        runtime,
+        '/grant',
+        '*$sid:(OI)(CI)(RX)',
+      ]);
+      if (exitCode != 0) return null;
+    } on Exception {
+      return null;
+    }
+  }
+  return runtime;
+}
+
 /// The Windows browser views share one WebView2 environment, made once per
 /// run of the app with the sign-in proxy it is given then; the core is
 /// asked for that proxy's port again each time ([CoreApi.openSignInProxy]).
@@ -286,17 +340,36 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
 
   Future<void> _initWindows(String? proxy) async {
     if (!_windowsEnvironmentReady) {
-      _windowsEnvironmentReady = true;
+      final additionalArguments =
+          proxy == null ? null : '--proxy-server=$proxy';
+      final browserPath = await preparePortableWebView2Runtime(
+        Platform.resolvedExecutable,
+      );
       try {
         await ww.WebviewController.initializeEnvironment(
-          additionalArguments: proxy == null ? null : '--proxy-server=$proxy',
+          browserExePath: browserPath,
+          additionalArguments: additionalArguments,
         );
-        if (proxy != null) {
-          _windowsProxyPort =
-              int.tryParse(proxy.substring(proxy.lastIndexOf(':') + 1)) ?? 0;
+        _windowsEnvironmentReady = true;
+      } on PlatformException catch (error) {
+        if (error.code == 'environment_already_initialized') {
+          // Made already (a hot restart): it keeps what it was made with.
+          _windowsEnvironmentReady = true;
+        } else if (browserPath != null) {
+          // A bundled runtime can be unusable because of its deployment ACLs
+          // or files. Retry once with the machine's installed runtime.
+          await ww.WebviewController.initializeEnvironment(
+            browserExePath: null,
+            additionalArguments: additionalArguments,
+          );
+          _windowsEnvironmentReady = true;
+        } else {
+          rethrow;
         }
-      } on PlatformException {
-        // Made already (a hot restart): it keeps what it was made with.
+      }
+      if (proxy != null) {
+        _windowsProxyPort =
+            int.tryParse(proxy.substring(proxy.lastIndexOf(':') + 1)) ?? 0;
       }
     }
     final c = ww.WebviewController();

@@ -156,7 +156,11 @@ func TestH1SessionReplacesAStaleSpare(t *testing.T) {
 	}
 	defer s.Close()
 	s.mu.Lock()
-	s.spare.Close()
+	if len(s.idle) == 0 {
+		s.mu.Unlock()
+		t.Fatal("no idle connection to close")
+	}
+	s.idle[0].conn.Close()
 	s.mu.Unlock()
 	conn, err := s.OpenTunnel("example.com:443")
 	if err != nil {

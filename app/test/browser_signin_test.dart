@@ -1,9 +1,82 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dayan_vpn/ui/browser_signin.dart';
 
 void main() {
+  test('a portable WebView2 runtime is selected only when complete', () {
+    final temp = Directory.systemTemp.createTempSync('portable-webview2');
+    try {
+      final executable = File(
+        '${temp.path}${Platform.pathSeparator}DayanVPN.exe',
+      );
+      executable.writeAsStringSync('');
+      expect(portableWebView2RuntimePath(executable.path), isNull);
+
+      final runtime = Directory(
+        '${temp.path}${Platform.pathSeparator}webview2',
+      )..createSync();
+      // A folder without the browser is not a usable fixed runtime.
+      expect(portableWebView2RuntimePath(executable.path), isNull);
+      File(
+        '${runtime.path}${Platform.pathSeparator}msedgewebview2.exe',
+      ).writeAsStringSync('');
+      // An installed app may have a runtime folder without opting into the
+      // portable fixed runtime.
+      expect(portableWebView2RuntimePath(executable.path), isNull);
+      File(
+        '${temp.path}${Platform.pathSeparator}portable',
+      ).writeAsStringSync('');
+      expect(portableWebView2RuntimePath(executable.path), runtime.path);
+    } finally {
+      temp.deleteSync(recursive: true);
+    }
+  });
+
+  test('a portable fixed runtime needs both additive AppContainer grants', () async {
+    final temp = Directory.systemTemp.createTempSync('portable-webview2-acl');
+    try {
+      final executable = File(
+        '${temp.path}${Platform.pathSeparator}DayanVPN.exe',
+      )..writeAsStringSync('');
+      final runtime = Directory(
+        '${temp.path}${Platform.pathSeparator}webview2',
+      )..createSync();
+      File('${runtime.path}${Platform.pathSeparator}msedgewebview2.exe')
+          .writeAsStringSync('');
+      File('${temp.path}${Platform.pathSeparator}portable').writeAsStringSync('');
+      final calls = <List<String>>[];
+      final selected = await preparePortableWebView2Runtime(
+        executable.path,
+        runAcl: (executable, arguments) async {
+          expect(executable, 'icacls.exe');
+          calls.add(arguments);
+          return 0;
+        },
+      );
+      expect(selected, runtime.path);
+      expect(calls, hasLength(2));
+      expect(calls[0][2], contains('S-1-15-2-1'));
+      expect(calls[1][2], contains('S-1-15-2-2'));
+      for (final call in calls) {
+        expect(call[0], runtime.path);
+        expect(call[1], '/grant');
+        expect(call[2], contains('(OI)(CI)(RX)'));
+      }
+
+      // A denied grant must return null so the caller selects the installed
+      // runtime rather than trying to disable the WebView2 sandbox.
+      final denied = await preparePortableWebView2Runtime(
+        executable.path,
+        runAcl: (executable, arguments) async => 5,
+      );
+      expect(denied, isNull);
+    } finally {
+      temp.deleteSync(recursive: true);
+    }
+  });
+
   group('FxaWebChannel', () {
     late List<String> replies;
     late List<(String, String)> sessions;
