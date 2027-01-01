@@ -66,7 +66,7 @@ Future<String?> preparePortableWebView2Runtime(
       final exitCode = await run('icacls.exe', <String>[
         runtime,
         '/grant',
-        '*$sid:(OI)(CI)(RX)',
+        '*${sid}:(OI)(CI)(RX)',
       ]);
       if (exitCode != 0) return null;
     } on Exception {

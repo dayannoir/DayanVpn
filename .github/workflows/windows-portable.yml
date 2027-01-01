@@ -199,7 +199,7 @@ jobs:
           # The app repeats them on a user's machine because ZIP entries do not
           # carry ACLs; a denied grant selects the installed-runtime fallback.
           foreach ($sid in 'S-1-15-2-1', 'S-1-15-2-2') {
-            & icacls.exe $runtime /grant "*$sid:(OI)(CI)(RX)" 2>&1 | Out-Null
+            & icacls.exe $runtime /grant "*${sid}:(OI)(CI)(RX)" 2>&1 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Could not validate $sid ACLs on the extracted runtime" }
           }
           $core = Join-Path $check 'DayanVPN\core\dayan-vpn-core.exe'

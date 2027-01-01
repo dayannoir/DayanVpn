@@ -149,7 +149,7 @@ foreach ($name in $runtimeRequired) {
 # these additive grants after extraction and falls back to an installed runtime
 # if the user cannot grant them. Never disable WebView2's sandbox as a workaround.
 foreach ($sid in 'S-1-15-2-1', 'S-1-15-2-2') {
-    $grant = "*$sid:(OI)(CI)(RX)"
+    $grant = "*${sid}:(OI)(CI)(RX)"
     & icacls.exe $runtimeOut /grant $grant 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "icacls could not grant $sid read/execute access to the staged fixed runtime"
