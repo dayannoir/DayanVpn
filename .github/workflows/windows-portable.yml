@@ -194,6 +194,8 @@ jobs:
           $tunProcess = Start-Process -FilePath $tun -ArgumentList '-version' -Wait -PassThru -NoNewWindow
           if ($tunProcess.ExitCode -ne 0) { throw "TUN -version exited with $($tunProcess.ExitCode)" }
           Write-Host 'Windows application, core, and TUN payload checks passed'
+          $validationMessage = "$sizeMessage; application, core, TUN, Flutter assets, and loader present; no Fixed or Evergreen WebView2 runtime payload"
+          Write-Host "::notice title=Portable package validated::$validationMessage"
 
       - name: Upload portable ZIP
         uses: actions/upload-artifact@v4
