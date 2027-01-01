@@ -2,6 +2,12 @@ name: DayanVPN Windows Portable
 
 on:
   workflow_dispatch:
+  # A branch-only workflow cannot be dispatched until it reaches the default
+  # branch. This scoped push trigger allows validation on this working branch
+  # without merging the pull request or publishing to another branch.
+  push:
+    branches:
+      - arena/de6c8858-dayanvpn
 
 permissions:
   contents: read
