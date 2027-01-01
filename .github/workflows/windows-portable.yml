@@ -162,6 +162,10 @@ jobs:
               Tee-Object -FilePath $log
             if ($LASTEXITCODE -ne 0) { throw "Portable builder exited with $LASTEXITCODE" }
           } catch {
+            $message = $_.Exception.Message
+            "Portable build failed: $message" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            $annotation = $message.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Host "::error title=Portable build failed::$annotation"
             $_ | Out-File -FilePath $log -Append
             throw
           }
