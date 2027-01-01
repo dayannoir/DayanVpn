@@ -22,58 +22,35 @@ import 'widgets.dart';
 bool get browserSignInSupported =>
     Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
-/// Returns the fixed WebView2 runtime shipped beside a portable executable,
-/// or null when the app should use the runtime installed on the machine.
-/// The portable marker distinguishes a portable copy from an installed one;
-/// the browser executable check prevents an incomplete copied folder from
-/// silently selecting a different runtime.
-String? portableWebView2RuntimePath(String executablePath) {
-  final appDirectory = File(executablePath).parent;
-  final separator = Platform.pathSeparator;
-  final marker = File(
-    '${appDirectory.path}${separator}${CoreLocator.portableMarker}',
-  );
-  if (!marker.existsSync()) return null;
-  final runtime = Directory('${appDirectory.path}${separator}webview2');
-  // Fixed Version cannot run from a network/UNC location. Use the installed
-  // runtime instead of attempting to grant permissions on a remote share.
-  if (runtime.path.startsWith(r'\\')) return null;
-  final browser = File('${runtime.path}${separator}msedgewebview2.exe');
-  return browser.existsSync() ? runtime.path : null;
+/// The in-page explanation shown when Windows cannot provide a compatible
+/// Microsoft Edge WebView2 Runtime for browser sign-in.
+const String webView2RuntimeRequiredMessage =
+    'Microsoft Edge WebView2 Runtime must be installed or updated to use '
+    'browser sign-in. Install the runtime from Microsoft, then try again.';
+
+typedef WebView2VersionRunner = Future<String?> Function();
+
+/// Returns the version of the system WebView2 Runtime, or null when it is
+/// unavailable. Environment creation remains the compatibility check for the
+/// version required by the Flutter plugin.
+Future<String?> getInstalledWebView2Version({
+  WebView2VersionRunner? run,
+}) async {
+  final getVersion = run ?? ww.WebviewController.getWebViewVersion;
+  try {
+    return await getVersion();
+  } on PlatformException {
+    return null;
+  } on MissingPluginException {
+    return null;
+  }
 }
 
-typedef WebView2AclRunner = Future<int> Function(
-  String executable, List<String> arguments,
-);
-
-Future<int> _runWebView2Acl(String executable, List<String> arguments) async =>
-    (await Process.run(executable, arguments)).exitCode;
-
-/// Selects the bundled fixed runtime only when Windows can grant the two
-/// AppContainer read/execute ACLs required by current WebView2 releases.
-/// Returns null for an installed app, an incomplete runtime, a network path,
-/// or a denied grant so the caller can use the installed runtime instead.
-/// The grants are additive: existing permissions and the sandbox stay intact.
-Future<String?> preparePortableWebView2Runtime(
-  String executablePath, {
-  WebView2AclRunner? runAcl,
-}) async {
-  final runtime = portableWebView2RuntimePath(executablePath);
-  if (runtime == null) return null;
-  final run = runAcl ?? _runWebView2Acl;
-  for (final sid in const <String>['S-1-15-2-1', 'S-1-15-2-2']) {
-    try {
-      final exitCode = await run('icacls.exe', <String>[
-        runtime,
-        '/grant',
-        '*${sid}:(OI)(CI)(RX)',
-      ]);
-      if (exitCode != 0) return null;
-    } on Exception {
-      return null;
-    }
-  }
-  return runtime;
+/// A runtime failure is shown in the sign-in page rather than escaping as an
+/// application error. The rest of the UI and the email/password fallback stay
+/// available.
+class _WebView2RuntimeUnavailable implements Exception {
+  const _WebView2RuntimeUnavailable();
 }
 
 /// The Windows browser views share one WebView2 environment, made once per
@@ -309,8 +286,12 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
       } else {
         await _initView(proxy);
       }
+    } on _WebView2RuntimeUnavailable {
+      if (mounted) {
+        setState(() => _error = webView2RuntimeRequiredMessage);
+      }
     } on Exception catch (e) {
-      // No WebView2 runtime, or the webview failed to start.
+      // The web view failed to start for another reason.
       if (mounted) setState(() => _error = '$e');
     }
   }
@@ -340,14 +321,16 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
 
   Future<void> _initWindows(String? proxy) async {
     if (!_windowsEnvironmentReady) {
+      final version = await getInstalledWebView2Version();
+      if (version == null || version.isEmpty) {
+        throw const _WebView2RuntimeUnavailable();
+      }
       final additionalArguments =
           proxy == null ? null : '--proxy-server=$proxy';
-      final browserPath = await preparePortableWebView2Runtime(
-        Platform.resolvedExecutable,
-      );
       try {
+        // No browserExePath: the plugin discovers and uses the system's
+        // Evergreen WebView2 Runtime. No runtime is bundled or copied.
         await ww.WebviewController.initializeEnvironment(
-          browserExePath: browserPath,
           additionalArguments: additionalArguments,
         );
         _windowsEnvironmentReady = true;
@@ -355,14 +338,9 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
         if (error.code == 'environment_already_initialized') {
           // Made already (a hot restart): it keeps what it was made with.
           _windowsEnvironmentReady = true;
-        } else if (browserPath != null) {
-          // A bundled runtime can be unusable because of its deployment ACLs
-          // or files. Retry once with the machine's installed runtime.
-          await ww.WebviewController.initializeEnvironment(
-            browserExePath: null,
-            additionalArguments: additionalArguments,
-          );
-          _windowsEnvironmentReady = true;
+        } else if (error.code == 'environment_creation_failed') {
+          // The installed runtime may be missing or too old for this SDK.
+          throw const _WebView2RuntimeUnavailable();
         } else {
           rethrow;
         }
@@ -373,7 +351,14 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
       }
     }
     final c = ww.WebviewController();
-    await c.initialize();
+    try {
+      await c.initialize();
+    } on PlatformException catch (error) {
+      if (error.code == 'environment_creation_failed') {
+        throw const _WebView2RuntimeUnavailable();
+      }
+      rethrow;
+    }
     await c.setBackgroundColor(Colors.white);
     await c.setPopupWindowPolicy(ww.WebviewPopupWindowPolicy.sameWindow);
     await c.setUserAgent(_userAgent);

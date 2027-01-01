@@ -99,47 +99,6 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Download fixed WebView2 Runtime
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # Microsoft's catalog is the source of the download URL. Pin both the
-          # version and digest so a catalog update cannot silently change the
-          # runtime shipped in this artifact.
-          $version = '159.0.4402.78'
-          $expectedSha256 = 'd54077f554cd2c9091184320396a4264dc21507c21c5985b487287ab9840682a'
-          $catalog = Invoke-RestMethod -Uri 'https://developer.microsoft.com/microsoft-edge/api/webview2'
-          $release = $catalog | Where-Object { $_.version -eq $version } | Select-Object -First 1
-          if ($null -eq $release) { throw "WebView2 fixed runtime $version is no longer in Microsoft's catalog" }
-          $build = $release.builds | Where-Object { $_.architecture -eq 'x64' } | Select-Object -First 1
-          if ($null -eq $build -or $build.url -notlike 'https://msedge.sf.dl.delivery.mp.microsoft.com/*') {
-            throw 'Microsoft did not provide the expected official x64 fixed-runtime URL'
-          }
-          $cab = Join-Path $env:RUNNER_TEMP "Microsoft.WebView2.FixedVersionRuntime.$version.x64.cab"
-          Invoke-WebRequest -Uri $build.url -OutFile $cab -UseBasicParsing -TimeoutSec 600
-          $actualSha256 = (Get-FileHash -LiteralPath $cab -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actualSha256 -ne $expectedSha256) {
-            throw "Fixed WebView2 CAB SHA-256 mismatch: $actualSha256"
-          }
-          $extract = Join-Path $env:RUNNER_TEMP 'dayan-webview2-fixed'
-          if (Test-Path $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
-          New-Item -ItemType Directory -Force $extract | Out-Null
-          # expand preserves the CAB's folder structure; File Explorer extraction
-          # is not a supported way to deploy this runtime.
-          & expand.exe $cab -F:* $extract
-          if ($LASTEXITCODE -ne 0) { throw "expand.exe failed with $LASTEXITCODE" }
-          $browser = Get-ChildItem -LiteralPath $extract -Filter 'msedgewebview2.exe' -Recurse -File |
-            Select-Object -First 1
-          if (-not $browser) { throw 'The fixed WebView2 CAB did not contain msedgewebview2.exe' }
-          $runtime = $browser.DirectoryName
-          $versionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($browser.FullName)
-          if ($versionInfo.FileVersion -notlike "$version*") {
-            throw "Unexpected fixed WebView2 browser version: $($versionInfo.FileVersion)"
-          }
-          $env:WEBVIEW2_FIXED_RUNTIME = $runtime
-          "WEBVIEW2_FIXED_RUNTIME=$runtime" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Verified fixed WebView2 $version at $runtime (SHA-256 $actualSha256)"
-
       - name: Check Flutter Windows toolchain
         shell: pwsh
         run: |
@@ -158,7 +117,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $log = 'dist\portable-build.log'
           try {
-            & ./scripts/build-windows-portable.ps1 -WebView2RuntimePath $env:WEBVIEW2_FIXED_RUNTIME *>&1 |
+            & ./scripts/build-windows-portable.ps1 *>&1 |
               Tee-Object -FilePath $log
             if ($LASTEXITCODE -ne 0) { throw "Portable builder exited with $LASTEXITCODE" }
           } catch {
@@ -170,6 +129,11 @@ jobs:
             throw
           }
 
+      - name: Run browser sign-in tests
+        working-directory: app
+        shell: pwsh
+        run: flutter test test/browser_signin_test.dart
+
       - name: Upload portable build diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -179,36 +143,57 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Check Windows core and TUN executables
+      - name: Check Windows portable package
         shell: pwsh
         run: |
           $zip = Get-Item 'dist\DayanVPN-*-Windows-x64.zip' | Select-Object -First 1
           if (-not $zip) { throw 'Portable ZIP was not produced' }
+          $zipSize = $zip.Length
+          $maxZipBytes = 70000000
+          if ($zipSize -ge $maxZipBytes) {
+            throw "Portable ZIP is $zipSize bytes; it must be strictly below $maxZipBytes bytes (70 MB)"
+          }
+          $sizeMessage = "Portable ZIP size: $zipSize bytes ($([math]::Round($zipSize / 1000000, 3)) MB)"
+          Write-Host $sizeMessage
+          $sizeMessage | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
           $check = Join-Path $env:RUNNER_TEMP 'dayan-portable-check'
           if (Test-Path $check) { Remove-Item -LiteralPath $check -Recurse -Force }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $check)
-          $runtime = Join-Path $check 'DayanVPN\webview2'
-          $browser = Join-Path $runtime 'msedgewebview2.exe'
-          if (-not (Test-Path -LiteralPath $browser)) { throw 'ZIP is missing the fixed WebView2 browser' }
-          $browserInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($browser)
-          if ($browserInfo.FileVersion -notlike '159.0.4402.78*') {
-            throw "ZIP contains an unexpected WebView2 runtime: $($browserInfo.FileVersion)"
+          $app = Join-Path $check 'DayanVPN'
+          $required = @(
+            'DayanVPN.exe',
+            'flutter_windows.dll',
+            'WebView2Loader.dll',
+            'data\flutter_assets',
+            'core\dayan-vpn-core.exe',
+            'core\dayan-vpn-tun.exe'
+          )
+          foreach ($name in $required) {
+            if (-not (Test-Path (Join-Path $app $name))) {
+              throw "Portable ZIP is missing $name"
+            }
           }
-          # Exercise the same additive deployment grants on the extracted copy.
-          # The app repeats them on a user's machine because ZIP entries do not
-          # carry ACLs; a denied grant selects the installed-runtime fallback.
-          foreach ($sid in 'S-1-15-2-1', 'S-1-15-2-2') {
-            & icacls.exe $runtime /grant "*${sid}:(OI)(CI)(RX)" 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not validate $sid ACLs on the extracted runtime" }
+
+          # The loader is allowed; no Fixed Version or Evergreen runtime
+          # directory, executable, or characteristic payload file may be present.
+          $runtimeEntries = @(
+            Get-ChildItem -LiteralPath $check -Recurse -Force | Where-Object {
+              $_.FullName -match '[\\/]webview2([\\/]|$)|[\\/]EBWebView([\\/]|$)|[\\/]evergreen([\\/]|$)|msedgewebview2\.exe$|msedge\.dll$|resources\.pak$|v8_context_snapshot\.bin$|Microsoft\.WebView2\.FixedVersionRuntime'
+            }
+          )
+          if ($runtimeEntries.Count -gt 0) {
+            throw "Portable ZIP contains a WebView2 runtime payload: $($runtimeEntries[0].FullName)"
           }
-          $core = Join-Path $check 'DayanVPN\core\dayan-vpn-core.exe'
-          $tun = Join-Path $check 'DayanVPN\core\dayan-vpn-tun.exe'
+
+          $core = Join-Path $app 'core\dayan-vpn-core.exe'
+          $tun = Join-Path $app 'core\dayan-vpn-tun.exe'
           $coreProcess = Start-Process -FilePath $core -ArgumentList '-version' -Wait -PassThru -NoNewWindow
           if ($coreProcess.ExitCode -ne 0) { throw "Core -version exited with $($coreProcess.ExitCode)" }
           $tunProcess = Start-Process -FilePath $tun -ArgumentList '-version' -Wait -PassThru -NoNewWindow
           if ($tunProcess.ExitCode -ne 0) { throw "TUN -version exited with $($tunProcess.ExitCode)" }
-          Write-Host 'Windows core and TUN executables started successfully'
+          Write-Host 'Windows application, core, and TUN payload checks passed'
 
       - name: Upload portable ZIP
         uses: actions/upload-artifact@v4

@@ -1,12 +1,10 @@
-# Build only the self-contained portable Windows x64 application.
+# Build the portable Windows x64 application.
 # Output: dist\DayanVPN-<version>-Windows-x64.zip, containing one DayanVPN
-# folder. No installer, source tree, development tools, or benchmark files
-# are copied into the package.
+# folder. No installer, source tree, development tools, benchmark files, or
+# WebView2 runtime are copied into the package. Browser sign-in uses the
+# system-installed Microsoft Edge WebView2 Runtime.
 #Requires -Version 7
-param(
-    [string]$AppVersion,
-    [string]$WebView2RuntimePath
-)
+param([string]$AppVersion)
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -64,8 +62,8 @@ if (-not (Test-Path $release)) { throw "Flutter release directory is missing: $r
 # Copy the complete Flutter release, including the engine, AOT data, assets,
 # and native Windows plugin libraries, not just the GUI executable.
 Copy-Item $release $app -Recurse
-# Use the repository's portable marker so browser sign-in selects the bundled
-# fixed WebView2 runtime only for this package, not for an installed app.
+# Keep the repository's portable marker so this package retains its portable
+# data-folder behavior. It does not select a bundled browser runtime.
 New-Item -ItemType File -Force "$app\portable" | Out-Null
 
 # Use the current Flutter assets in the staged copy without deleting files in
@@ -78,8 +76,9 @@ if (Test-Path $assets) {
 }
 
 Write-Host 'Portable: staging the Flutter release and dynamic WebView2 loader'
-# The dynamic WebView2 loader is a runtime discovery dependency. Find the
-# x64 copy produced by the plugin/NuGet build and place it beside the runner.
+# The dynamic WebView2 loader discovers the system runtime. Find the x64 copy
+# produced by the plugin/NuGet build and place it beside the runner. This DLL
+# is only the loader; it is not an Evergreen or Fixed Runtime payload.
 $loader = $null
 $releaseLoader = "$release\WebView2Loader.dll"
 if (Test-Path $releaseLoader) {
@@ -94,67 +93,6 @@ if (-not $loader -or -not (Test-Path $loader)) {
     throw 'WebView2Loader.dll (x64) was not produced; check the WebView2 NuGet/plugin build'
 }
 Copy-Item $loader "$app\WebView2Loader.dll" -Force
-
-Write-Host 'Portable: staging and checking the fixed WebView2 runtime'
-# The caller supplies a Fixed Version runtime extracted from Microsoft's CAB.
-# Do not auto-discover an Evergreen installation here: copying that folder does
-# not make a self-contained fixed-version package. The workflow sets
-# WEBVIEW2_FIXED_RUNTIME after verifying the download and extraction.
-if ([string]::IsNullOrWhiteSpace($WebView2RuntimePath)) {
-    $WebView2RuntimePath = $env:WEBVIEW2_FIXED_RUNTIME
-}
-if ([string]::IsNullOrWhiteSpace($WebView2RuntimePath) -or
-    -not (Test-Path -LiteralPath $WebView2RuntimePath)) {
-    throw 'A fixed WebView2 runtime extracted from the FixedVersionRuntime CAB is required; pass -WebView2RuntimePath or set WEBVIEW2_FIXED_RUNTIME'
-}
-$runtimeBrowser = Join-Path $WebView2RuntimePath 'msedgewebview2.exe'
-if (-not (Test-Path -LiteralPath $runtimeBrowser)) {
-    # CAB extraction normally creates one versioned folder below the destination.
-    # Accept that folder or its parent, but never search machine-wide locations.
-    $browser = Get-ChildItem -LiteralPath $WebView2RuntimePath -Filter 'msedgewebview2.exe' -Recurse -File |
-        Select-Object -First 1
-    if ($browser) {
-        $runtimeBrowser = $browser.FullName
-        $WebView2RuntimePath = $browser.DirectoryName
-    }
-}
-if (-not (Test-Path -LiteralPath $runtimeBrowser)) {
-    throw 'The fixed WebView2 runtime does not contain msedgewebview2.exe'
-}
-$WebView2RuntimePath = (Resolve-Path -LiteralPath $WebView2RuntimePath).Path
-$runtimeOut = "$app\webview2"
-New-Item -ItemType Directory -Force $runtimeOut | Out-Null
-# Keep the complete fixed runtime payload, but never package an installer or
-# other build-time metadata. The fixed CAB is not an Evergreen Installer folder.
-Get-ChildItem -LiteralPath $WebView2RuntimePath -Force |
-    Where-Object { $_.Name -ne 'Installer' } |
-    Copy-Item -Destination $runtimeOut -Recurse -Force
-$runtimeRequired = @(
-    'msedgewebview2.exe',
-    'msedge.dll',
-    'icudtl.dat',
-    'resources.pak',
-    'v8_context_snapshot.bin',
-    'Locales',
-    'EBWebView\x64\EmbeddedBrowserWebView.dll'
-)
-foreach ($name in $runtimeRequired) {
-    if (-not (Test-Path (Join-Path $runtimeOut $name))) {
-        throw "The staged fixed WebView2 runtime is missing $name"
-    }
-}
-
-# Validate the deployment ACLs on the Windows build runner without replacing
-# any existing ACEs. ZIP does not preserve ACLs, so browser_signin.dart repeats
-# these additive grants after extraction and falls back to an installed runtime
-# if the user cannot grant them. Never disable WebView2's sandbox as a workaround.
-foreach ($sid in 'S-1-15-2-1', 'S-1-15-2-2') {
-    $grant = "*${sid}:(OI)(CI)(RX)"
-    & icacls.exe $runtimeOut /grant $grant 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "icacls could not grant $sid read/execute access to the staged fixed runtime"
-    }
-}
 
 # Fail instead of shipping a bundle with missing Flutter, plugin, DirectX, or
 # Visual C++ runtime files.
@@ -238,13 +176,7 @@ $requiredEntries = @(
     "$appName/webview_windows_plugin.dll",
     "$appName/WebView2Loader.dll",
     "$appName/core/dayan-vpn-core.exe",
-    "$appName/core/dayan-vpn-tun.exe",
-    "$appName/webview2/msedgewebview2.exe",
-    "$appName/webview2/msedge.dll",
-    "$appName/webview2/icudtl.dat",
-    "$appName/webview2/resources.pak",
-    "$appName/webview2/v8_context_snapshot.bin",
-    "$appName/webview2/EBWebView/x64/EmbeddedBrowserWebView.dll"
+    "$appName/core/dayan-vpn-tun.exe"
 )
 foreach ($name in $requiredEntries) {
     if ($entries -notcontains $name) { throw "ZIP is missing $name" }
@@ -255,15 +187,30 @@ $forbiddenEntries = @($entries | Where-Object {
 if ($forbiddenEntries.Count -gt 0) {
     throw "ZIP contains installer, benchmark, metadata, or user-data files: $($forbiddenEntries[0])"
 }
+# WebView2Loader.dll is required and allowed. Everything that would contain
+# a Fixed Version or Evergreen browser payload is forbidden, including a
+# copied webview2 folder or the runtime's characteristic files.
+$runtimeEntries = @($entries | Where-Object {
+    $_ -match '(^|/)webview2(/|$)|(^|/)EBWebView(/|$)|(^|/)evergreen(/|$)|msedgewebview2\.exe$|msedge\.dll$|resources\.pak$|v8_context_snapshot\.bin$|Microsoft\.WebView2\.FixedVersionRuntime'
+})
+if ($runtimeEntries.Count -gt 0) {
+    throw "ZIP contains a WebView2 runtime payload: $($runtimeEntries[0])"
+}
 if (@($entries | Where-Object { -not $_.StartsWith("$appName/") }).Count -gt 0) {
     throw 'ZIP does not have exactly one application root folder'
 }
 if (@($entries | Where-Object { $_.StartsWith("$appName/data/flutter_assets/") }).Count -eq 0) {
     throw 'ZIP is missing Flutter assets'
 }
-if (@($entries | Where-Object { $_.StartsWith("$appName/webview2/Locales/") }).Count -eq 0) {
-    throw 'ZIP is missing WebView2 locales'
+
+# Use a conservative decimal-MB ceiling so the archive is strictly below 70
+# MB under either decimal MB or binary MiB interpretations.
+$zipSize = (Get-Item -LiteralPath $zip).Length
+$maxZipBytes = 70000000
+if ($zipSize -ge $maxZipBytes) {
+    throw "Portable ZIP is $zipSize bytes; it must be strictly below $maxZipBytes bytes (70 MB)"
 }
+Write-Host "Portable: ZIP size is $zipSize bytes ($([math]::Round($zipSize / 1000000, 3)) MB)"
 
 Remove-Item -LiteralPath $packageRoot -Recurse -Force
 Write-Host "Built $zip"
